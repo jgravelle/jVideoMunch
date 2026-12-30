@@ -2,14 +2,42 @@
 
 **Zero-token video preprocessing for AI agents.** Compress video locally with FFmpeg and get machine-readable JSON before sending a smaller copy to a multimodal model.
 
+**A 288.63 MB video became 6.42 MB: 97.8% smaller, with one local command.**
+
+| Clip | Original | Compressed | Saved |
+| --- | ---: | ---: | ---: |
+| Test 02 | 218.05 MB | 4.30 MB | **98.0%** |
+| Test 03 | 164.95 MB | 7.04 MB | **95.7%** |
+| Test 04 | 288.63 MB | 6.42 MB | **97.8%** |
+| **All three** | **671.63 MB** | **17.76 MB** | **97.4%** |
+
+<sub>Three individual files, measured locally in decimal MB. Compression is lossy, and savings and quality vary by content. [How these were measured](#about-the-measurements).</sub>
+
+## Quick start
+
 ```powershell
 python shrink.py "input.mp4" --dry-run --json
 python shrink.py "input.mp4" --json
 ```
 
-An agent receives a large video, runs a local command, checks the actual output size, and decides whether to send the smaller copy for a first pass. It can return to the original for fine text, brief events, or hard-to-hear speech. No browser automation is needed.
+The first command shows the plan. The second compresses the video and reports its exact new size.
 
-**What "zero-token" means:** the preprocessing program makes no AI calls, needs no API key, and runs offline once its dependencies are installed. It does use local compute, storage, and electricity, and the agent orchestration and downstream analysis around it may consume tokens. Fewer bytes can reduce transfer time and bandwidth. Model billing may depend on duration, sampled frames, or resolution, so a smaller file does not imply a proportionally smaller bill.
+## Why agents use it
+
+Large videos are slow to move and can exceed upload limits. jVideoMunch gives your agent a much smaller copy to try first:
+
+1. **Compress** the video on your own machine with one command.
+2. **Check** the measured output size in the JSON result.
+3. **Decide** whether to send the smaller copy for a first pass.
+4. **Return to the original** for fine text, brief events, or hard-to-hear speech.
+
+Your original stays intact, nothing is uploaded automatically, and no browser automation is needed.
+
+### What "zero-token" means
+
+The preprocessing program makes no AI calls, needs no API key, and runs offline once its dependencies are installed. It uses local compute, storage, and electricity.
+
+Agent orchestration and downstream analysis may still consume tokens. Fewer bytes can reduce transfer time and bandwidth, but model billing may depend on duration, sampled frames, or resolution. The percentages above are file size savings, not token savings.
 
 ## Setup
 
@@ -27,7 +55,7 @@ ffprobe -version
 ffmpeg -hide_banner -encoders
 ```
 
-Then clone the repository and run the commands above from its folder. On Windows you can also drag an MP4 onto `run.cmd`.
+Then clone the repository and run the quick start commands from its folder. On Windows you can also drag an MP4 onto `run.cmd`.
 
 ## What the commands do
 
@@ -85,19 +113,11 @@ use_copy = RECEIVER_ACCEPTS_AV1_OPUS and (small_enough or not MAX_FIVE_PERCENT)
 print("First-pass file:", result["output"] if use_copy else original)
 ```
 
-Nothing is uploaded automatically. See [AGENTS.md](AGENTS.md) for JSON schema version 1, its fields, error codes, and recovery guidance.
+See [AGENTS.md](AGENTS.md) for JSON schema version 1, its fields, error codes, and recovery guidance.
 
-## Measured examples
+## About the measurements
 
-Three individual files, measured locally. Sizes are in decimal MB.
-
-| Clip | Original | Output | Original size retained |
-| --- | ---: | ---: | ---: |
-| Test 02 | 218.05 MB | 4.30 MB | 1.97% |
-| Test 03 | 164.95 MB | 7.04 MB | 4.27% |
-| Test 04 | 288.63 MB | 6.42 MB | 2.23% |
-
-Test 02 was the clip used to tune the default. Tests 03 and 04 used the saved default. These runs illustrate file size only. They are not model accuracy tests, and your results will differ.
+Test 02 was the clip used to tune the default. Tests 03 and 04 used the saved default. The combined figure compares the total bytes of all three files before and after. These runs measure file size only. They are not model accuracy tests, and your results will differ.
 
 ## Tests
 
@@ -109,4 +129,4 @@ The tests generate short synthetic clips in a temporary folder. No sample media 
 
 ## License
 
-[MIT](LICENSE). Commercial use is welcome. FFmpeg is installed separately and has its own license.
+[MIT](LICENSE). Free to use, modify, and build into commercial products. FFmpeg is installed separately and has its own license.
