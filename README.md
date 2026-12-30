@@ -1,6 +1,6 @@
 # jVideoMunch
 
-**Zero-token video preprocessing for AI agents.** Compress video locally with FFmpeg and get machine-readable JSON before sending a smaller copy to a multimodal model.
+**Zero-token video preprocessing for AI agents, or as a standalone utility, or workflow add-on for your project.** Compress video locally with FFmpeg and get machine-readable JSON before sending a smaller copy to a multimodal model.
 
 **A 288.63 MB video became 6.42 MB: 97.8% smaller, with one local command.**
 
