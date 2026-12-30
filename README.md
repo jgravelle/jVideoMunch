@@ -1,6 +1,6 @@
 # jVideoMunch
 
-**Zero-token video preprocessing for AI agents, or as a standalone utility, or workflow add-on for your project.** Compress video locally with FFmpeg and get machine-readable JSON before sending a smaller copy to a multimodal model.
+**Zero-token video preprocessing for AI agents, or as a standalone utility, or workflow add-on for your project.** Compress video locally with FFmpeg and get a smaller copy, plus machine-readable JSON for scripts, apps, and agents.
 
 **A 288.63 MB video became 6.42 MB: 97.8% smaller, with one local command.**
 
@@ -22,9 +22,15 @@ python shrink.py "input.mp4" --json
 
 The first command shows the plan. The second compresses the video and reports its exact new size.
 
-## Why agents use it
+## Where it fits
 
-Large videos are slow to move and can exceed upload limits. jVideoMunch gives your agent a much smaller copy to try first:
+Large videos are slow to move and can exceed upload limits. jVideoMunch makes a smaller copy on your own machine.
+
+- **Standalone utility:** shrink a video from the command line, or drag it onto `run.cmd` on Windows.
+- **Workflow add-on:** call it from a script, app, or batch job and read the JSON result.
+- **AI agents:** preprocess a video before sending it to a multimodal model.
+
+### The agent workflow
 
 1. **Compress** the video on your own machine with one command.
 2. **Check** the measured output size in the JSON result.
