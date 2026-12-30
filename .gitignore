@@ -1,0 +1,13 @@
+# Media and archives never belong in this repository
+*.mp4
+*.m4a
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.flac
+*.opus
+*.zip
+__pycache__/
+.venv/
