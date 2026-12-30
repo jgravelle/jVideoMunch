@@ -106,3 +106,7 @@ python -m unittest -v
 ```
 
 The tests generate short synthetic clips in a temporary folder. No sample media is needed.
+
+## License
+
+[MIT](LICENSE). Commercial use is welcome. FFmpeg is installed separately and has its own license.
