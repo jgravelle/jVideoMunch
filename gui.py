@@ -134,11 +134,11 @@ class App:
         self.key_entry.grid(row=1, column=1, sticky='ew', padx=8, pady=(10, 0))
         self.activate_button = ttk.Button(box, text='Activate', command=self.activate)
         self.activate_button.grid(row=1, column=2, pady=(10, 0))
-        if credit.DONATE_URL:
-            ttk.Button(box, text='Donate', command=self.donate).grid(row=1, column=3, padx=(8, 0), pady=(10, 0))
+        if credit.SUPPORT_URL:
+            ttk.Button(box, text='Support jVideoMunch', command=self.get_license).grid(row=1, column=3, padx=(8, 0), pady=(10, 0))
         self.license_text = tk.StringVar(value='Licensed. Thank you!' if credit.licensed(self.state) else
-                                         'A donation gets you a license that remembers this setting.')
-        ttk.Label(box, textvariable=self.license_text).grid(row=2, columnspan=4, sticky='w', pady=(6, 0))
+                                         'A jVideoMunch license remembers this setting. One-time payment, you choose the amount.')
+        ttk.Label(box, textvariable=self.license_text, wraplength=640).grid(row=2, columnspan=4, sticky='w', pady=(6, 0))
 
         self.add(files)
         self.refresh()
@@ -260,22 +260,22 @@ class App:
         window.resizable(False, False)
         page = ttk.Frame(window, padding=20)
         page.pack()
-        ttk.Label(page, text='Would you consider a donation?', font=('Segoe UI', 13, 'bold')).pack(anchor='w')
+        ttk.Label(page, text='Keep the credit off for good?', font=('Segoe UI', 13, 'bold')).pack(anchor='w')
         ttk.Label(page, wraplength=430, justify='left', text=(
-            'jVideoMunch is free, and the credit helps other people find it. A donation gets you a license '
-            'key that keeps this setting off.\n\nYou can also turn it off for now. It comes back on the next '
-            'time you start the app.')).pack(anchor='w', pady=(8, 16))
+            'The credit helps other people find jVideoMunch, which is free. A license keeps it off for good: '
+            'one-time payment, you choose the amount.\n\n'
+            'Or turn it off for now, and it comes back the next time you start the app.')).pack(anchor='w', pady=(8, 16))
         row = ttk.Frame(page)
         row.pack(anchor='e')
 
-        def choose(value, donate=False):
+        def choose(value, buy=False):
             answer.set(value)
             window.destroy()
-            if donate:
-                self.donate()
+            if buy:
+                self.get_license()
 
-        if credit.DONATE_URL:
-            ttk.Button(row, text='Donate', command=lambda: choose(True, True)).pack(side='left', padx=4)
+        if credit.SUPPORT_URL:
+            ttk.Button(row, text='Support jVideoMunch', command=lambda: choose(True, True)).pack(side='left', padx=4)
         ttk.Button(row, text='Turn off for now', command=lambda: choose(True)).pack(side='left', padx=4)
         keep = ttk.Button(row, text='Keep it on', command=lambda: choose(False))
         keep.pack(side='left', padx=4)
@@ -287,9 +287,9 @@ class App:
         self.root.wait_window(window)
         return answer.get()
 
-    def donate(self):
-        webbrowser.open(credit.DONATE_URL)
-        self.license_text.set('Thank you! Your license key arrives by email. Paste it above and click Activate.')
+    def get_license(self):
+        webbrowser.open(credit.SUPPORT_URL)
+        self.license_text.set('After checkout, your license key arrives by email. Paste it above and click Activate.')
 
     def activate(self, quiet=False):
         self.activate_button.state(['disabled'])

@@ -92,7 +92,7 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
 
-By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A donation gets you a license key that remembers your choice.
+By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A jVideoMunch license remembers your choice. It is a one-time payment, and you choose the amount.
 
 The app only goes online to check a license key, when you activate it and about once a week after that. It sends the key and nothing about your videos. The command line never adds the summary screen or contacts the license server.
 

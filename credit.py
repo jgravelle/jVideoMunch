@@ -1,4 +1,4 @@
-"""End card, settings and donation license for the desktop app. shrink.py does not use this."""
+"""End card, settings and license for the desktop app. shrink.py does not use this."""
 from fractions import Fraction
 import json
 import math
@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DONATE_URL = ''  # Stripe Payment Link. The Donate button stays hidden while this is empty.
+SUPPORT_URL = ''  # Stripe Payment Link. The "Support jVideoMunch" button stays hidden while this is empty.
 VALIDATE_URL = 'https://jcodemunch.com/validate.php'
 PRODUCT = 'jvideomunch'
 RECHECK_SECONDS = 7 * 24 * 60 * 60
