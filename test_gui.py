@@ -310,13 +310,13 @@ class SliderTest(unittest.TestCase):
 
     def test_positions(self):
         app = self.app
-        self.assertEqual(app.settings(), ('--crf', '62', '--audio-kbps', '48'))
+        self.assertEqual(app.settings(), ('--crf', '47', '--audio-kbps', '48'))
         app.sliders[0].set(38)
         app.sliders[1].set(4.6)
         self.assertEqual(app.settings(), ('--crf', '24', '--audio-kbps', '128'))
         self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 24', '128 kbps'))
         app.reset()
-        self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 62 (default)', '48 kbps (default)'))
+        self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 47 (default)', '48 kbps (default)'))
 
     def test_moving_a_slider_allows_another_run(self):
         app, item = self.app, str(self.clip.absolute())

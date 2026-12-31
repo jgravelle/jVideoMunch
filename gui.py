@@ -20,7 +20,8 @@ SHRINK = Path(__file__).with_name('shrink.py')
 # pythonw has no console, so FFmpeg would open one. Use python.exe with a hidden console.
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if sys.executable.lower().endswith('pythonw.exe') \
     else sys.executable
-CRF_SMALLEST, CRF_BEST = 62, 24  # The left end is the command line default.
+CRF_SMALLEST, CRF_BEST = 62, 24
+DEFAULT_CRF = 47  # Better looking than the command line default, which is 62.
 AUDIO_KBPS = [24, 32, 48, 64, 96, 128]
 DEFAULT_KBPS = 48
 SAMPLE_SECONDS = 10
@@ -236,12 +237,12 @@ class App:
         for level in (self.video_level, self.audio_level):
             level.set(round(level.get()))
         _, crf, _, kbps = self.settings()
-        self.video_text.set(f'CRF {crf}' + (' (default)' if int(crf) == CRF_SMALLEST else ''))
+        self.video_text.set(f'CRF {crf}' + (' (default)' if int(crf) == DEFAULT_CRF else ''))
         self.audio_text.set(f'{kbps} kbps' + (' (default)' if int(kbps) == DEFAULT_KBPS else ''))
         self.refresh()
 
     def reset(self):
-        self.video_level.set(0)
+        self.video_level.set(CRF_SMALLEST - DEFAULT_CRF)
         self.audio_level.set(AUDIO_KBPS.index(DEFAULT_KBPS))
         self.snap()
 

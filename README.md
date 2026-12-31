@@ -96,7 +96,7 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
 
-Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults, and the video slider starts at its smallest setting. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
+Two sliders trade file size for quality, one for video and one for audio. Video starts at CRF 47, which looks better and makes larger files than the command line default of CRF 62. Audio starts at the same 48 kbps. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
 
 **Compare** shows the same frame from the original and the compressed copy, with a divider you drag across the picture. It works on a finished video or on your latest sample. Use the slider or the arrow keys to change frames, and turn on **Actual pixels** to look closely. Still frames cannot show flicker, motion or sound, so play the copy too.
 
