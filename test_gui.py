@@ -73,7 +73,7 @@ class EncoderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'clip.mkv'
             make(source)
-            existing = Path(folder) / 'clip-crf62-opus48.mp4'
+            existing = Path(folder) / 'clip-crf47-opus48.mp4'
             existing.write_bytes(b'keep me')
             with self.assertRaisesRegex(RuntimeError, 'already exists'):
                 gui.Encoder().convert(source, True)
@@ -95,7 +95,7 @@ class EncoderTest(unittest.TestCase):
             source = Path(folder) / 'clip.mkv'
             make(source, size='1280x720', seconds=20)
             encoder = gui.Encoder()
-            output = Path(folder) / 'clip-crf62-opus48.mp4'
+            output = Path(folder) / 'clip-crf47-opus48.mp4'
 
             def stop_when_started():
                 while not output.exists():

@@ -7,7 +7,7 @@ python shrink.py "input.mp4" --dry-run --json
 python shrink.py "input.mp4" --json
 ```
 
-Optional settings: `--crf N` (0 to 63, higher is smaller) or `--quality` (CRF 29) for video, and `--audio-kbps N` (6 to 510) for Opus audio. Without `--audio-kbps`, both video options copy the audio instead of re-encoding it. Each combination has its own output name, so read `output` instead of building the path yourself.
+Optional settings: `--crf N` (0 to 63, higher is smaller) or `--quality` (CRF 29) for video, and `--audio-kbps N` (6 to 510) for Opus audio. Without `--audio-kbps`, both video options copy the audio instead of re-encoding it. For the smallest practical file, use `--crf 62 --audio-kbps 48`. Each combination has its own output name, so read `output` instead of building the path yourself.
 
 The first command probes the source and reports the plan without writing. It does not estimate output size. The second waits for encoding to finish, which can take a while on long videos.
 
@@ -37,20 +37,20 @@ Real output from a synthetic 10-second clip, with paths shortened and line break
   "schema_version": 1,
   "ok": true,
   "source": "C:\\videos\\input.mp4",
-  "output": "C:\\videos\\input-crf62-opus48.mp4",
-  "input_bytes": 6174198,
+  "output": "C:\\videos\\input-crf47-opus48.mp4",
+  "input_bytes": 6099199,
   "preset": {
     "video": "av1",
-    "crf": 62,
+    "crf": 47,
     "audio": "opus",
     "target_kbps": 48,
     "channels": 2,
     "sample_rate_hz": 48000
   },
   "dry_run": false,
-  "output_bytes": 183683,
-  "percent_of_original": 2.975,
-  "reduction_percent": 97.025
+  "output_bytes": 922150,
+  "percent_of_original": 15.1192,
+  "reduction_percent": 84.8808
 }
 ```
 
@@ -61,7 +61,7 @@ Repeating the same command:
   "schema_version": 1,
   "ok": false,
   "error": "output_exists",
-  "message": "C:\\videos\\input-crf62-opus48.mp4 already exists"
+  "message": "C:\\videos\\input-crf47-opus48.mp4 already exists"
 }
 ```
 
@@ -86,7 +86,7 @@ An existing output may be a finished copy from an earlier run or a partial file 
 
 1. Check the exit code, `ok`, and `dry_run` before using `output`.
 2. Confirm that the receiving service accepts AV1 and Opus in MP4.
-3. For a strict 5% size limit, require `output_bytes * 20 <= input_bytes`.
+3. For a strict 5% size limit, require `output_bytes * 20 <= input_bytes`. If the default misses it, try maximum compression.
 4. Use the smaller copy for first-pass analysis. Return to the original for fine text, brief events, hard-to-hear speech, exact transcription, or uncertain answers.
 
 Do not infer quality or model billing from byte size. Do not delete or overwrite the original. The tool never uploads anything.

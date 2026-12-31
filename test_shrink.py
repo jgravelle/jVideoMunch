@@ -19,7 +19,7 @@ class DefaultTest(unittest.TestCase):
             command = [sys.executable, str(Path(__file__).with_name("shrink.py")), str(src)]
             result = subprocess.run(command, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            dest = src.with_name("sample clip-crf62-opus48.mp4")
+            dest = src.with_name("sample clip-crf47-opus48.mp4")
             video, audio = json.loads(subprocess.check_output([
                 "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(dest)
             ]))["streams"]
@@ -76,7 +76,7 @@ class DefaultTest(unittest.TestCase):
             self.assertFalse(Path(plan["output"]).exists())
             self.assertIsNone(plan["preset"]["audio"])
             self.assertEqual(invoke("--dry-run", "--quality")["preset"]["crf"], 29)
-            for flags, name in [((), "crf62-opus48"), (("--audio-kbps", "24"), "crf62-opus24"),
+            for flags, name in [((), "crf47-opus48"), (("--audio-kbps", "24"), "crf47-opus24"),
                                 (("--crf", "40"), "crf40"), (("--quality",), "quality"),
                                 (("--crf", "40", "--audio-kbps", "96"), "crf40-opus96"),
                                 (("--quality", "--audio-kbps", "96"), "quality-opus96")]:

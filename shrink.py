@@ -1,4 +1,4 @@
-"""Compress an MP4 using AV1 CRF 62 and stereo Opus at 48 kbps by default."""
+"""Compress an MP4 using AV1 CRF 47 and stereo Opus at 48 kbps by default."""
 import argparse
 import json
 from pathlib import Path
@@ -44,7 +44,7 @@ def main():
     kbps = args.audio_kbps  # None copies the audio.
     if kbps is None and args.crf is None and not args.quality:
         kbps = 48
-    crf = args.crf if args.crf is not None else (29 if args.quality else 62)
+    crf = args.crf if args.crf is not None else (29 if args.quality else 47)
     mode = ('quality' if args.quality else f'crf{crf}') + (f'-opus{kbps}' if kbps else '')
     try:
         src = args.source.absolute()

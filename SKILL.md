@@ -25,12 +25,12 @@ It needs Python 3.9 or later, plus `ffmpeg` (with `libsvtav1` and `libopus`) and
 
 ## Settings
 
-The defaults make the smallest files. Change them only if the user cares about quality or asks:
+The defaults balance size and quality. Change them only if the user cares about one more than the other:
 
-- `--crf N`: video, 0 to 63. Lower looks better and makes a bigger file. The default is 62.
+- `--crf N`: video, 0 to 63. Lower looks better and makes a bigger file. The default is 47.
 - `--audio-kbps N`: audio, 6 to 510. The default is 48. Add it whenever you use `--crf`, which otherwise copies the original audio.
 
-For example, `--crf 45 --audio-kbps 96` favors quality over size.
+For the smallest practical file, use `--crf 62 --audio-kbps 48`. To favor quality, use `--crf 35 --audio-kbps 96`.
 
 ## Rules
 

@@ -4,14 +4,14 @@
 
 ![Side-by-side comparison of the same video: the 288.63 MB original and the 6.42 MB compressed copy](assets/promo.avif)
 
-**A 288.63 MB video became 6.42 MB: 97.8% smaller, with one local command.**
+**A 288.63 MB video became 17.32 MB: 94.0% smaller, with one local command.** (At maximum compression, shown above: 6.42 MB, 97.8% smaller.)
 
-| Clip | Original | Compressed | Saved |
+| Clip | Original | Compressed | Saved (at maximum compression) |
 | --- | ---: | ---: | ---: |
-| Test 02 | 218.05 MB | 4.30 MB | **98.0%** |
-| Test 03 | 164.95 MB | 7.04 MB | **95.7%** |
-| Test 04 | 288.63 MB | 6.42 MB | **97.8%** |
-| **All three** | **671.63 MB** | **17.76 MB** | **97.4%** |
+| Test 02 | 218.05 MB | 11.15 MB | **94.9%** (98.0%) |
+| Test 03 | 164.95 MB | 15.43 MB | **90.6%** (95.7%) |
+| Test 04 | 288.63 MB | 17.32 MB | **94.0%** (97.8%) |
+| **All three** | **671.63 MB** | **43.89 MB** | **93.5%** (97.4%) |
 
 <sub>Three individual files, measured locally in decimal MB. Compression is lossy, and savings and quality vary by content. [How these were measured](#about-the-measurements).</sub>
 
@@ -69,9 +69,9 @@ Then clone the repository and run the quick start commands from its folder. On W
 
 The dry run probes the file and reports the plan. It writes nothing and does not predict the output size.
 
-The second command writes `input-crf62-opus48.mp4` beside the original and reports the measured size. The defaults are:
+The second command writes `input-crf47-opus48.mp4` beside the original and reports the measured size. The defaults are:
 
-- **Video:** the first video stream, encoded as AV1 (SVT-AV1 preset 6) at CRF 62.
+- **Video:** the first video stream, encoded as AV1 (SVT-AV1 preset 6) at CRF 47.
 - **Audio:** the first audio track, encoded as 48 kHz stereo Opus targeting 48 kbps constrained VBR. Silent inputs remain silent.
 - **Omitted:** subtitles and any additional video or audio tracks.
 - **Overwrite protection:** the original is left intact, and an existing output is never overwritten.
@@ -80,10 +80,11 @@ Three options override the defaults. On their own, `--quality` and `--crf` copy 
 
 | Option | Video | Audio | Output name |
 | --- | --- | --- | --- |
-| (default) | CRF 62 | Opus, 48 kbps target | `input-crf62-opus48.mp4` |
+| (default) | CRF 47 | Opus, 48 kbps target | `input-crf47-opus48.mp4` |
+| `--crf 62 --audio-kbps 48` (maximum compression) | CRF 62 | Opus, 48 kbps target | `input-crf62-opus48.mp4` |
 | `--quality` | CRF 29 | Copied | `input-quality.mp4` |
 | `--crf 48` | CRF 48 (accepts 0 to 63) | Copied | `input-crf48.mp4` |
-| `--audio-kbps 96` | CRF 62 | Opus, 96 kbps target (accepts 6 to 510) | `input-crf62-opus96.mp4` |
+| `--audio-kbps 96` | CRF 47 | Opus, 96 kbps target (accepts 6 to 510) | `input-crf47-opus96.mp4` |
 | `--crf 48 --audio-kbps 96` | CRF 48 | Opus, 96 kbps target | `input-crf48-opus96.mp4` |
 
 Higher CRF values generally give smaller files and lower quality. Copied audio must be in a format that MP4 can hold.
@@ -96,7 +97,7 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
 
-Two sliders trade file size for quality, one for video and one for audio. Video starts at CRF 47, which looks better and makes larger files than the command line default of CRF 62. Audio starts at the same 48 kbps. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
+Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults, CRF 47 and 48 kbps. Slide video to **Smallest file** for maximum compression (CRF 62). **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
 
 **Compare** shows the same frame from the original and the compressed copy, with a divider you drag across the picture. It works on a finished video or on your latest sample. Use the slider or the arrow keys to change frames, and turn on **Actual pixels** to look closely. Still frames cannot show flicker, motion or sound, so play the copy too.
 
@@ -175,7 +176,7 @@ See [AGENTS.md](AGENTS.md) for JSON schema version 1, its fields, error codes, a
 
 ## About the measurements
 
-Test 02 was the clip used to tune the default. Tests 03 and 04 used the saved default. The combined figure compares the total bytes of all three files before and after. These runs measure file size only. They are not model accuracy tests, and your results will differ.
+The main figures use the defaults, CRF 47 and 48 kbps audio. The figures in parentheses use maximum compression, `--crf 62 --audio-kbps 48`, which was tuned on Test 02. The combined figures compare the total bytes of all three files before and after. These runs measure file size only. They are not model accuracy tests, and your results will differ.
 
 ## Tests
 

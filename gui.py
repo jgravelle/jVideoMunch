@@ -21,7 +21,7 @@ SHRINK = Path(__file__).with_name('shrink.py')
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if sys.executable.lower().endswith('pythonw.exe') \
     else sys.executable
 CRF_SMALLEST, CRF_BEST = 62, 24
-DEFAULT_CRF = 47  # Better looking than the command line default, which is 62.
+DEFAULT_CRF = 47  # Same as shrink.py, like DEFAULT_KBPS.
 AUDIO_KBPS = [24, 32, 48, 64, 96, 128]
 DEFAULT_KBPS = 48
 SAMPLE_SECONDS = 10
