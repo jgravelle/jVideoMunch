@@ -2,7 +2,7 @@
 
 **Zero-token video preprocessing for AI agents, or as a standalone utility, or workflow add-on for your project.** Compress video locally with FFmpeg and get a smaller copy, plus machine-readable JSON for scripts, apps, and agents.
 
-![Side-by-side comparison of the same video: the 288.63 MB original and the 6.42 MB compressed copy](assets/promo.webp)
+![Side-by-side comparison of the same video: the 288.63 MB original and the 6.42 MB compressed copy](assets/promo.avif)
 
 **A 288.63 MB video became 6.42 MB: 97.8% smaller, with one local command.**
 
