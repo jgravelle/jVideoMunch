@@ -31,6 +31,26 @@ class DefaultTest(unittest.TestCase):
             self.assertEqual(dest.read_bytes(), encoded)
             self.assertEqual(src.read_bytes(), original)
 
+    def test_h264(self):
+        with tempfile.TemporaryDirectory() as folder:  # Odd size, 10-bit color and audio that MP4 cannot hold.
+            src = Path(folder) / "clip.mkv"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=321x181:rate=30",
+                            "-f", "lavfi", "-i", "anoisesrc=r=44100", "-t", "2", "-c:v", "ffv1",
+                            "-pix_fmt", "yuv444p10le", "-c:a", "pcm_s24le", str(src)], check=True)
+            command = [sys.executable, str(Path(__file__).with_name("shrink.py")), str(src), "--json", "--h264"]
+            result = json.loads(subprocess.run(command, capture_output=True, check=True).stdout)
+            self.assertEqual(result["preset"], dict(video="h264", crf=23, audio="aac", target_kbps=96, channels=2,
+                                                    sample_rate_hz=48000))
+            video, audio = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", result["output"]]))["streams"]
+            self.assertEqual((video["codec_name"], video["profile"], video["pix_fmt"], video["width"], video["height"]),
+                             ("h264", "High", "yuv420p", 320, 180))
+            self.assertEqual((audio["codec_name"], audio["profile"], audio["sample_rate"], audio["channels"]),
+                             ("aac", "LC", "48000", 2))
+            for bad in (["--crf", "0"], ["--crf", "52"], ["--audio-kbps", "24"]):
+                failed = subprocess.run(command + bad, capture_output=True)
+                self.assertEqual((failed.returncode, json.loads(failed.stdout)["error"]), (2, "invalid_arguments"))
+
     def test_audio_flag(self):
         with tempfile.TemporaryDirectory() as folder:
             src = Path(folder) / "clip.mp4"
@@ -79,7 +99,9 @@ class DefaultTest(unittest.TestCase):
             for flags, name in [((), "crf47-opus48"), (("--audio-kbps", "24"), "crf47-opus24"),
                                 (("--crf", "40"), "crf40"), (("--quality",), "quality"),
                                 (("--crf", "40", "--audio-kbps", "96"), "crf40-opus96"),
-                                (("--quality", "--audio-kbps", "96"), "quality-opus96")]:
+                                (("--quality", "--audio-kbps", "96"), "quality-opus96"),
+                                (("--h264",), "h264-crf23-aac96"), (("--h264", "--quality"), "h264-quality-aac96"),
+                                (("--h264", "--crf", "30", "--audio-kbps", "128"), "h264-crf30-aac128")]:
                 self.assertEqual(Path(invoke("--dry-run", *flags)["output"]).name, f"silent-{name}.mp4")
             for value in ("5", "511"):
                 self.assertEqual(invoke("--audio-kbps", value, code=2)["error"], "invalid_arguments")

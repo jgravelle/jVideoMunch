@@ -32,9 +32,11 @@ The defaults balance size and quality. Change them only if the user cares about 
 
 For the smallest practical file, use `--crf 62 --audio-kbps 48`. To favor quality, use `--crf 35 --audio-kbps 96`.
 
+If the video will be posted online, or played somewhere that may not accept AV1, add `--h264`. It makes H.264 video and AAC audio, which play almost anywhere, but larger files. Its CRF scale is different: 1 to 51, with a default of 23.
+
 ## Rules
 
 - Compression is lossy. Keep the original, and return to it for fine text, brief events, hard-to-hear speech or exact transcription.
-- Confirm that the receiving service accepts AV1 and Opus in MP4 before sending the copy.
+- Before sending the copy, confirm that the receiving service accepts AV1 and Opus in MP4. If it does not, or you cannot tell, use `--h264`.
 - Never upload or send the video unless the user asked for that.
 - Report measured file sizes. Do not promise lower token use, because model billing may not depend on file size.

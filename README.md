@@ -52,7 +52,7 @@ Agent orchestration and downstream analysis may still consume tokens. Fewer byte
 jVideoMunch is a small Python wrapper around FFmpeg, with no Python packages to install. You need these on PATH:
 
 - Python 3.9 or later
-- `ffmpeg`, built with the `libsvtav1` and `libopus` encoders
+- `ffmpeg`, built with the `libsvtav1` and `libopus` encoders (and `libx264` for the H.264 option)
 - `ffprobe`, normally included with FFmpeg
 
 Check that both `libsvtav1` and `libopus` appear in the encoder list:
@@ -87,6 +87,16 @@ Three options override the defaults. On their own, `--quality` and `--crf` copy 
 | `--audio-kbps 96` | CRF 47 | Opus, 96 kbps target (accepts 6 to 510) | `input-crf47-opus96.mp4` |
 | `--crf 48 --audio-kbps 96` | CRF 48 | Opus, 96 kbps target | `input-crf48-opus96.mp4` |
 
+### When a site rejects the video
+
+AV1 and Opus make the smallest files, but some sites, phones and older players do not accept them. Add `--h264` for H.264 video and AAC audio, which play almost anywhere:
+
+```powershell
+python shrink.py "input.mp4" --h264 --json
+```
+
+These files are larger. In our four test clips, they were about three to four times the size of the default AV1 copies, and still 68 to 79% smaller than the originals. The defaults are CRF 23 and 96 kbps, and the output is `input-h264-crf23-aac96.mp4`. With `--h264`, `--quality` means CRF 18, `--crf` accepts 1 to 51, `--audio-kbps` accepts 32 to 320, and the audio is always re-encoded. H.264 and AV1 use different CRF scales, so the same number does not mean the same quality.
+
 Higher CRF values generally give smaller files and lower quality. Copied audio must be in a format that MP4 can hold.
 
 Compression is lossy. Size and quality vary by content, and some inputs may shrink very little or even grow. The tool is intended for SDR MP4 input. Keep the original.
@@ -97,7 +107,7 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
 
-Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults, CRF 47 and 48 kbps. Slide video to **Smallest file** for maximum compression (CRF 62). **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
+Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults. Slide video to **Smallest file** for maximum compression. Under **Format**, choose H.264 if a site or player rejects the AV1 file. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
 
 **Compare** shows the same frame from the original and the compressed copy, with a divider you drag across the picture. It works on a finished video or on your latest sample. Use the slider or the arrow keys to change frames, and turn on **Actual pixels** to look closely. Still frames cannot show flicker, motion or sound, so play the copy too.
 

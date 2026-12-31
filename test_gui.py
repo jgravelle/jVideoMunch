@@ -59,8 +59,24 @@ class EndCardTest(unittest.TestCase):
         self.check(pixels='yuv420p10le')
 
     def test_slider_ends(self):
-        self.check(settings=('--crf', str(gui.CRF_BEST), '--audio-kbps', str(gui.AUDIO_KBPS[0])))
-        self.check(settings=('--crf', str(gui.CRF_BEST), '--audio-kbps', str(gui.AUDIO_KBPS[-1])))
+        self.check(settings=('--crf', str(gui.FORMATS['av1']['best']), '--audio-kbps', str(gui.FORMATS['av1']['audio'][0])))
+        self.check(settings=('--crf', str(gui.FORMATS['av1']['best']), '--audio-kbps', str(gui.FORMATS['av1']['audio'][-1])))
+
+    def test_h264(self):
+        for options in ({}, dict(size='180x320', sound=False), dict(rate='30000/1001', pixels='yuv420p10le')):
+            with self.subTest(options):
+                self.check(settings=('--h264',), **options)
+
+    def test_h264_headers_match(self):  # Strict players read only the first set of headers.
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'clip.mkv'
+            make(source)
+            output = gui.Encoder().convert(source, True, '--h264', '--crf', '33', '--audio-kbps', '48')[0]
+            data = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(output), '-map', '0:v', '-c', 'copy',
+                                            '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', '-'])
+            units = data.replace(b'\0\0\0\1', b'\0\0\1').split(b'\0\0\1')
+            for kind in (7, 8):
+                self.assertEqual(len({u.rstrip(b'\0') for u in units if u and u[0] & 31 == kind}), 1)
 
     def test_lines(self):
         self.assertEqual(credit.card_lines(288629518, 6422807)[:2], ['97.7% smaller', '288.6 MB to 6.4 MB'])
@@ -216,19 +232,22 @@ class CompareTest(unittest.TestCase):
                         key=lambda i: compare.difference(originals[i][::31], copies[index][::31]))
             self.assertEqual(originals.index(original), truth, f'frame {index} of the copy')
 
-    def check(self, name, *options, seconds=3, filters='null', card=False):
+    def check(self, name, *options, seconds=3, filters='null', card=False, settings=()):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / name
             subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
                             '-f', 'lavfi', '-i', 'sine=sample_rate=44100', '-t', str(seconds), '-vf', filters,
                             '-pix_fmt', 'yuv420p', *options, str(source)], check=True)
             encoder = gui.Encoder()
-            output, _, _, warning = encoder.convert(source, card)
+            output, _, _, warning = encoder.convert(source, card, *settings)
             self.assertIsNone(warning)
             self.matches(source, output, encoder.frames)
 
     def test_b_frames_and_summary_screen(self):
         self.check('clip.mp4', '-c:v', 'libx264', '-bf', '3', card=True)
+
+    def test_h264_copy(self):
+        self.check('clip.mp4', '-c:v', 'libx264', '-bf', '3', card=True, settings=('--h264',))
 
     def test_variable_rate(self):
         self.check('clip.mp4', '-c:v', 'libx264', '-fps_mode', 'vfr', card=True,
@@ -317,6 +336,17 @@ class SliderTest(unittest.TestCase):
         self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 24', '128 kbps'))
         app.reset()
         self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 47 (default)', '48 kbps (default)'))
+
+    def test_format(self):
+        app = self.app
+        app.format_buttons[1].invoke()
+        self.assertEqual(app.settings(), ('--h264', '--crf', '23', '--audio-kbps', '96'))
+        self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 23 (default)', '96 kbps (default)'))
+        app.sliders[0].set(99)
+        app.sliders[1].set(99)
+        self.assertEqual(app.settings(), ('--h264', '--crf', '17', '--audio-kbps', '192'))
+        app.format_buttons[0].invoke()
+        self.assertEqual(app.settings(), ('--crf', '47', '--audio-kbps', '48'))
 
     def test_moving_a_slider_allows_another_run(self):
         app, item = self.app, str(self.clip.absolute())

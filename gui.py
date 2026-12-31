@@ -20,10 +20,13 @@ SHRINK = Path(__file__).with_name('shrink.py')
 # pythonw has no console, so FFmpeg would open one. Use python.exe with a hidden console.
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if sys.executable.lower().endswith('pythonw.exe') \
     else sys.executable
-CRF_SMALLEST, CRF_BEST = 62, 24
-DEFAULT_CRF = 47  # Same as shrink.py, like DEFAULT_KBPS.
-AUDIO_KBPS = [24, 32, 48, 64, 96, 128]
-DEFAULT_KBPS = 48
+# Each default is the same as in shrink.py.
+FORMATS = {
+    'av1': dict(label='Smallest files (AV1)', flags=(), smallest=62, best=24, crf=47,
+                audio=[24, 32, 48, 64, 96, 128], kbps=48),
+    'h264': dict(label='Plays almost anywhere (H.264)', flags=('--h264',), smallest=33, best=17, crf=23,
+                 audio=[48, 64, 96, 128, 160, 192], kbps=96),
+}
 SAMPLE_SECONDS = 10
 VIDEO_TYPES = [('Videos', '*.mp4 *.mov *.mkv *.m4v *.webm *.avi'), ('All files', '*.*')]
 
@@ -185,18 +188,25 @@ class App:
         self.video_level, self.audio_level = tk.DoubleVar(), tk.DoubleVar()
         self.video_text, self.audio_text = tk.StringVar(), tk.StringVar()
         self.sliders = []
-        for row, (name, level, text, last) in enumerate((
-                ('Video', self.video_level, self.video_text, CRF_SMALLEST - CRF_BEST),
-                ('Audio', self.audio_level, self.audio_text, len(AUDIO_KBPS) - 1))):
+        self.format = tk.StringVar(value='av1')
+        ttk.Label(levels, text='Format').grid(row=0, sticky='w', padx=(0, 12), pady=3)
+        row = ttk.Frame(levels)
+        row.grid(row=0, column=1, columnspan=4, sticky='w')
+        self.format_buttons = [ttk.Radiobutton(row, text=choice['label'], value=name, variable=self.format,
+                                               command=self.reset) for name, choice in FORMATS.items()]
+        for button in self.format_buttons:
+            button.pack(side='left', padx=(0, 16))
+        for row, (name, level, text) in enumerate((('Video', self.video_level, self.video_text),
+                                                   ('Audio', self.audio_level, self.audio_text)), 1):
             ttk.Label(levels, text=name).grid(row=row, sticky='w', padx=(0, 12), pady=3)
             ttk.Label(levels, text='Smallest file').grid(row=row, column=1)
-            slider = ttk.Scale(levels, variable=level, from_=0, to=last, command=self.snap)
+            slider = ttk.Scale(levels, variable=level, from_=0, to=1, command=self.snap)
             slider.grid(row=row, column=2, sticky='ew', padx=8)
             self.sliders.append(slider)
             ttk.Label(levels, text='Best quality').grid(row=row, column=3)
             ttk.Label(levels, textvariable=text, width=18, anchor='e').grid(row=row, column=4)
         row = ttk.Frame(levels)
-        row.grid(row=2, columnspan=5, sticky='w', pady=(8, 0))
+        row.grid(row=3, columnspan=5, sticky='w', pady=(8, 0))
         self.sample_button = ttk.Button(row, text=f'Try {SAMPLE_SECONDS} seconds', command=self.try_sample)
         self.reset_button = ttk.Button(row, text='Reset to defaults', command=self.reset)
         for button in (self.sample_button, self.reset_button):
@@ -230,20 +240,25 @@ class App:
     # Size and quality
 
     def settings(self):
-        return ('--crf', str(CRF_SMALLEST - round(self.video_level.get())),
-                '--audio-kbps', str(AUDIO_KBPS[round(self.audio_level.get())]))
+        choice = FORMATS[self.format.get()]
+        return (*choice['flags'], '--crf', str(choice['smallest'] - round(self.video_level.get())),
+                '--audio-kbps', str(choice['audio'][round(self.audio_level.get())]))
 
     def snap(self, _=None):
         for level in (self.video_level, self.audio_level):
             level.set(round(level.get()))
-        _, crf, _, kbps = self.settings()
-        self.video_text.set(f'CRF {crf}' + (' (default)' if int(crf) == DEFAULT_CRF else ''))
-        self.audio_text.set(f'{kbps} kbps' + (' (default)' if int(kbps) == DEFAULT_KBPS else ''))
+        choice = FORMATS[self.format.get()]
+        _, crf, _, kbps = self.settings()[-4:]
+        self.video_text.set(f'CRF {crf}' + (' (default)' if int(crf) == choice['crf'] else ''))
+        self.audio_text.set(f'{kbps} kbps' + (' (default)' if int(kbps) == choice['kbps'] else ''))
         self.refresh()
 
     def reset(self):
-        self.video_level.set(CRF_SMALLEST - DEFAULT_CRF)
-        self.audio_level.set(AUDIO_KBPS.index(DEFAULT_KBPS))
+        choice = FORMATS[self.format.get()]
+        self.sliders[0].configure(to=choice['smallest'] - choice['best'])
+        self.sliders[1].configure(to=len(choice['audio']) - 1)
+        self.video_level.set(choice['smallest'] - choice['crf'])
+        self.audio_level.set(choice['audio'].index(choice['kbps']))
         self.snap()
 
     def try_sample(self):
@@ -309,7 +324,7 @@ class App:
         self.show_button.state(['!disabled' if chosen and chosen[0] in self.outputs else 'disabled'])
         self.compare_button.state(['!disabled' if chosen and chosen[0] in self.pairs else 'disabled'])
         self.sample_button.state(['disabled' if busy or not self.table.get_children() else '!disabled'])
-        for control in (*self.sliders, self.reset_button):
+        for control in (*self.sliders, *self.format_buttons, self.reset_button):
             control.state(['disabled' if busy else '!disabled'])
         if busy:
             self.progress.pack(side='right', fill='x', expand=True)

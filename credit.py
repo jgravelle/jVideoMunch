@@ -153,12 +153,21 @@ def render_card(folder, lines, video, audio):
     aspect = video.get('sample_aspect_ratio')
     if aspect and aspect not in ('N/A', '0:1'):
         filters.append('setsar=' + aspect.replace(':', '/'))
+    elif video['codec_name'] == 'h264':
+        filters.append('setsar=0')  # Leave it unstated, as the video does.
     filters.append('format=' + video['pix_fmt'])
+    if video['codec_name'] == 'h264':  # These must match shrink.py, or players may stumble at the join.
+        encoder = ['-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-refs', '4', '-crf', '23',
+                   '-x264-params', 'stitchable=1']
+    else:
+        encoder = ['-c:v', 'libsvtav1', '-preset', '6', '-crf', '40', '-svtav1-params', 'lp=5']
+    voice = ['-c:a', 'libopus', '-b:a', '48k']
+    if audio and audio['codec_name'] == 'aac':
+        voice = ['-c:a', 'aac', '-b:a', '96k']
     sound = ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'] if audio else []
     run(['ffmpeg', '-y', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
          f'color=c=0x10141A:s={width}x{height}:r={rate}', *sound, '-t', str(CARD_SECONDS),
-         '-vf', ','.join(filters), '-c:v', 'libsvtav1', '-preset', '6', '-crf', '40',
-         '-svtav1-params', 'lp=5', *(['-c:a', 'libopus', '-b:a', '48k'] if audio else []),
+         '-vf', ','.join(filters), *encoder, *(voice if audio else []),
          '-video_track_timescale', video['time_base'].split('/')[1], 'card.mp4'], folder)
 
 
