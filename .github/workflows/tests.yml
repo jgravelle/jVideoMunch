@@ -2,7 +2,6 @@ name: tests
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -22,10 +21,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core xvfb
       - name: Check required encoders
         run: |
           ffmpeg -hide_banner -encoders > encoders.txt
           grep -w libsvtav1 encoders.txt
           grep -w libopus encoders.txt
-      - run: python -m unittest -v
+      - run: xvfb-run -a python -m unittest -v

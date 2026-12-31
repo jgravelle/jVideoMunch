@@ -28,7 +28,7 @@ The first command shows the plan. The second compresses the video and reports it
 
 Large videos are slow to move and can exceed upload limits. jVideoMunch makes a smaller copy on your own machine.
 
-- **Standalone utility:** shrink a video from the command line, or drag it onto `run.cmd` on Windows.
+- **Standalone utility:** use the [desktop app](#desktop-app) or shrink a video from the command line.
 - **Workflow add-on:** call it from a script, app, or batch job and read the JSON result.
 - **AI agents:** preprocess a video before sending it to a multimodal model.
 
@@ -88,6 +88,14 @@ Higher CRF values generally give smaller files and lower quality. Copied audio m
 
 Compression is lossy. Size and quality vary by content, and some inputs may shrink very little or even grow. The tool is intended for SDR MP4 input. Keep the original.
 
+## Desktop app
+
+On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
+
+By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A donation gets you a license key that remembers your choice.
+
+The app only goes online to check a license key, when you activate it and about once a week after that. It sends the key and nothing about your videos. The command line never adds the summary screen or contacts the license server.
+
 ## Use it from Python
 
 ```python
@@ -133,7 +141,7 @@ Test 02 was the clip used to tune the default. Tests 03 and 04 used the saved de
 python -m unittest -v
 ```
 
-The tests generate short synthetic clips in a temporary folder. No sample media is needed.
+The tests cover the command line and the desktop app, using short synthetic clips in a temporary folder. No sample media is needed.
 
 ## License
 
