@@ -136,7 +136,8 @@ class Encoder:
         try:
             return folder, self.shrink(source, tool=KEYFRAMES)['images']
         except Cancelled:
-            shutil.rmtree(partial, ignore_errors=True)  # Unfinished, from this run. It did not exist before.
+            for path in (partial, folder):  # From this run. Neither existed before.
+                shutil.rmtree(path, ignore_errors=True)
             raise
 
     def stop(self):
@@ -164,7 +165,6 @@ class App:
         self.pairs = {}  # What Compare shows for each video: (before, after, frame count, title).
         self.comparison = None
         root.title('jVideoMunch')
-        root.minsize(700, 520)
         root.protocol('WM_DELETE_WINDOW', self.leave)
         page = ttk.Frame(root, padding=16)
         page.pack(fill='both', expand=True)
@@ -198,9 +198,11 @@ class App:
         for button in (self.add_button, self.start_button, self.cancel_button, self.show_button, self.compare_button,
                        self.keyframes_button):
             button.pack(side='left', padx=(0, 8))
-        self.progress = ttk.Progressbar(bar, mode='indeterminate')
+        row = ttk.Frame(page)
+        row.grid(row=4, sticky='ew', pady=(0, 10))
+        self.progress = ttk.Progressbar(row, mode='indeterminate')
         self.message = tk.StringVar(value='Add one or more videos to begin.')
-        ttk.Label(page, textvariable=self.message, wraplength=640).grid(row=4, sticky='w', pady=(0, 10))
+        ttk.Label(row, textvariable=self.message, wraplength=640).pack(side='bottom', anchor='w')
 
         levels = ttk.LabelFrame(page, text='Size and quality', padding=12)
         levels.grid(row=5, sticky='ew', pady=(0, 10))
@@ -253,6 +255,8 @@ class App:
 
         self.add(files)
         self.refresh()
+        root.update_idletasks()
+        root.minsize(max(700, bar.winfo_reqwidth() + 32), 520)  # Room for every button.
         root.after(100, self.poll)
         if credit.needs_recheck(self.state):
             self.activate(quiet=True)
@@ -376,7 +380,7 @@ class App:
         for control in (*self.sliders, *self.format_buttons, self.reset_button):
             control.state(['disabled' if busy else '!disabled'])
         if busy:
-            self.progress.pack(side='right', fill='x', expand=True)
+            self.progress.pack(fill='x', pady=(0, 6))
             self.progress.start(12)
         else:
             self.progress.stop()

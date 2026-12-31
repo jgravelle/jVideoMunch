@@ -142,12 +142,13 @@ class EncoderTest(unittest.TestCase):
             def run(self, *command):
                 if '--dry-run' in command:
                     return real(self, *command)
-                partial.mkdir()  # Cancelled while images were being saved.
-                (partial / '001.jpg').write_bytes(b'half')
+                made.mkdir()
+                (made / '001.jpg').write_bytes(b'x')
                 raise gui.Cancelled
-            with mock.patch.object(gui.Encoder, 'run', run), self.assertRaises(gui.Cancelled):
-                encoder.keyframes(source)
-            self.assertEqual(list(Path(folder).iterdir()), [source])
+            for made in (partial, Path(folder) / 'clip-keyframes'):  # While saving, and just as it finished.
+                with mock.patch.object(gui.Encoder, 'run', run), self.assertRaises(gui.Cancelled):
+                    encoder.keyframes(source)
+                self.assertEqual(list(Path(folder).iterdir()), [source])
             partial.mkdir()  # Not from this run, so it is left alone.
             with self.assertRaisesRegex(RuntimeError, 'unfinished run'):
                 gui.Encoder().keyframes(source)
