@@ -26,12 +26,12 @@ def frames(path):
 
 
 class EndCardTest(unittest.TestCase):
-    def check(self, name='clip.mkv', **options):
+    def check(self, name='clip.mkv', settings=(), **options):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / name
             make(source, **options)
             original = source.read_bytes()
-            output, before, after, warning = gui.Encoder().convert(source, False)
+            output, before, after, warning = gui.Encoder().convert(source, False, *settings)
             self.assertIsNone(warning)
             plain = frames(output)
             size = credit.add_end_card(output, before)
@@ -55,6 +55,10 @@ class EndCardTest(unittest.TestCase):
 
     def test_ten_bit(self):
         self.check(pixels='yuv420p10le')
+
+    def test_slider_ends(self):
+        self.check(settings=('--crf', str(gui.CRF_BEST), '--audio-kbps', str(gui.AUDIO_KBPS[0])))
+        self.check(settings=('--crf', str(gui.CRF_BEST), '--audio-kbps', str(gui.AUDIO_KBPS[-1])))
 
     def test_lines(self):
         self.assertEqual(credit.card_lines(288629518, 6422807)[:2], ['97.7% smaller', '288.6 MB to 6.4 MB'])
@@ -99,6 +103,23 @@ class EncoderTest(unittest.TestCase):
             with self.assertRaises(gui.Cancelled):
                 encoder.convert(source, True)
             self.assertFalse(output.exists())
+
+
+    def test_sample(self):
+        for name, seconds, sound in [('long.mkv', 30, True), ('short.avi', 3, False)]:
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                source, temp = Path(folder) / name, Path(folder) / 'temp'
+                temp.mkdir()
+                make(source, seconds=seconds, sound=sound)
+                original = source.read_bytes()
+                encoder = gui.Encoder()
+                output, estimate = encoder.sample(source, temp, '--crf', '50', '--audio-kbps', '32')
+                self.assertEqual(list(temp.iterdir()), [output])
+                length = encoder.seconds(output)
+                self.assertAlmostEqual(length, min(seconds, gui.SAMPLE_SECONDS), delta=.5)
+                self.assertAlmostEqual(estimate, output.stat().st_size * seconds / length, delta=estimate * .05)
+                self.assertEqual(credit.probe(output)[1] is not None, sound)
+                self.assertEqual(source.read_bytes(), original)
 
 
 class LicenseTest(unittest.TestCase):
@@ -168,6 +189,62 @@ class LicenseTest(unittest.TestCase):
             first.toggle_credit()
             ask.assert_not_called()
         self.assertFalse(app().credit.get(), 'with a license the choice sticks')
+
+
+class SliderTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        patch = mock.patch.dict(os.environ, JVIDEOMUNCH_HOME=folder.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.clip = self.folder / 'clip.mp4'
+        self.clip.write_bytes(b'x' * 1000)
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f'no display: {exc}')
+        self.root.withdraw()
+        self.app = gui.App(self.root, [str(self.clip)])
+        self.addCleanup(self.app.close)
+
+    def test_positions(self):
+        app = self.app
+        self.assertEqual(app.settings(), ('--crf', '62', '--audio-kbps', '48'))
+        app.sliders[0].set(38)
+        app.sliders[1].set(4.6)
+        self.assertEqual(app.settings(), ('--crf', '24', '--audio-kbps', '128'))
+        self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 24', '128 kbps'))
+        app.reset()
+        self.assertEqual((app.video_text.get(), app.audio_text.get()), ('CRF 62 (default)', '48 kbps (default)'))
+
+    def test_moving_a_slider_allows_another_run(self):
+        app, item = self.app, str(self.clip.absolute())
+        with mock.patch('threading.Thread') as thread:
+            app.start()
+        self.assertEqual(thread.call_args[1]['args'][-1], app.settings())
+        self.assertTrue(app.sliders[0].instate(['disabled']))
+        app.events.put(('done', item, (self.clip, 1000, 100, None)))
+        app.events.put(('finished', None, False))
+        app.poll()
+        self.root.update()
+        self.assertEqual(app.waiting(), [])
+        app.sliders[0].set(10)
+        self.assertEqual(app.waiting(), [item])
+        self.assertTrue(app.start_button.instate(['!disabled']))
+
+    def test_sample_message(self):
+        app, item = self.app, str(self.clip.absolute())
+        with mock.patch.object(gui, 'open_file') as opened:
+            app.finish_sample(item, (self.clip, 250))
+        opened.assert_called_once_with(self.clip)
+        self.assertIn('about 75% smaller', app.message.get())
+        with mock.patch.object(gui, 'open_file', side_effect=OSError):
+            app.finish_sample(item, (self.clip, 2000))
+        self.assertIn('no smaller than the original', app.message.get())
+        self.assertIn('No app could open', app.message.get())
+        self.assertEqual(app.table.set(item, 'status'), 'Ready')
 
 
 if __name__ == '__main__':

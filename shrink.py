@@ -26,9 +26,13 @@ def main():
     levels = parser.add_mutually_exclusive_group()
     levels.add_argument('--quality', action='store_true', help='Use CRF 29 and copy the audio')
     levels.add_argument('--crf', type=int, metavar='0..63', help='Override AV1 CRF and copy the audio')
+    parser.add_argument('--audio-kbps', type=int, metavar='6..510',
+                        help='Encode the audio as stereo Opus at this target, also with --quality or --crf')
     args = parser.parse_args()
     if args.crf is not None and not 0 <= args.crf <= 63:
         parser.error('CRF must be between 0 and 63')
+    if args.audio_kbps is not None and not 6 <= args.audio_kbps <= 510:
+        parser.error('Audio kbps must be between 6 and 510')
 
     def fail(code, kind, message):
         if args.json:
@@ -37,9 +41,11 @@ def main():
             print(message, file=sys.stderr)
         return code
 
-    default = args.crf is None and not args.quality
+    kbps = args.audio_kbps  # None copies the audio.
+    if kbps is None and args.crf is None and not args.quality:
+        kbps = 48
     crf = args.crf if args.crf is not None else (29 if args.quality else 62)
-    mode = 'crf62-opus48' if default else ('quality' if args.quality else f'crf{crf}')
+    mode = ('quality' if args.quality else f'crf{crf}') + (f'-opus{kbps}' if kbps else '')
     try:
         src = args.source.absolute()
         if not src.is_file():
@@ -56,9 +62,9 @@ def main():
         track = next((s for s in streams if s['codec_type'] == 'audio'), None)
         audio = ['-c:a', 'copy']
         preset = dict(video='av1', crf=crf, audio='copy' if track else None)
-        if track and default:
-            preset.update(audio='opus', target_kbps=48, channels=2, sample_rate_hz=48000)
-            audio = ['-c:a', 'libopus', '-b:a', '48k', '-ac', '2', '-ar', '48000',
+        if track and kbps:
+            preset.update(audio='opus', target_kbps=kbps, channels=2, sample_rate_hz=48000)
+            audio = ['-c:a', 'libopus', '-b:a', f'{kbps}k', '-ac', '2', '-ar', '48000',
                      '-application', 'audio', '-compression_level', '10', '-vbr', 'constrained',
                      '-chunk_duration', '500000']
             if track.get('duration'):

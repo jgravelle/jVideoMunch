@@ -76,13 +76,15 @@ The second command writes `input-crf62-opus48.mp4` beside the original and repor
 - **Omitted:** subtitles and any additional video or audio tracks.
 - **Overwrite protection:** the original is left intact, and an existing output is never overwritten.
 
-Two explicit overrides change the video quality and copy the first audio track unchanged instead of re-encoding it:
+Three options override the defaults. On their own, `--quality` and `--crf` copy the first audio track unchanged. Add `--audio-kbps` to re-encode it as well:
 
 | Option | Video | Audio | Output name |
 | --- | --- | --- | --- |
 | (default) | CRF 62 | Opus, 48 kbps target | `input-crf62-opus48.mp4` |
 | `--quality` | CRF 29 | Copied | `input-quality.mp4` |
 | `--crf 48` | CRF 48 (accepts 0 to 63) | Copied | `input-crf48.mp4` |
+| `--audio-kbps 96` | CRF 62 | Opus, 96 kbps target (accepts 6 to 510) | `input-crf62-opus96.mp4` |
+| `--crf 48 --audio-kbps 96` | CRF 48 | Opus, 96 kbps target | `input-crf48-opus96.mp4` |
 
 Higher CRF values generally give smaller files and lower quality. Copied audio must be in a format that MP4 can hold.
 
@@ -93,6 +95,8 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 <img width="376" height="440" alt="image" src="https://github.com/user-attachments/assets/ae82485a-6092-4687-b255-c61abb30cb01" />
 
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
+
+Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults, and the video slider starts at its smallest setting. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
 
 By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A jVideoMunch license remembers your choice. It is a one-time payment, and you choose the amount.
 

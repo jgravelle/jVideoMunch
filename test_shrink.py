@@ -31,6 +31,28 @@ class DefaultTest(unittest.TestCase):
             self.assertEqual(dest.read_bytes(), encoded)
             self.assertEqual(src.read_bytes(), original)
 
+    def test_audio_flag(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "clip.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30",
+                            "-f", "lavfi", "-i", "anoisesrc=r=48000", "-t", "4",
+                            "-c:v", "mpeg4", "-c:a", "aac", str(src)], check=True)
+
+            def encode(*args):
+                proc = subprocess.run([sys.executable, str(Path(__file__).with_name("shrink.py")), str(src),
+                                       "--json", *args], capture_output=True, check=True)
+                result = json.loads(proc.stdout)
+                audio = json.loads(subprocess.check_output([
+                    "ffprobe", "-v", "error", "-select_streams", "a", "-show_streams", "-of", "json",
+                    result["output"]]))["streams"][0]
+                return result["preset"], audio["codec_name"], int(audio["bit_rate"])
+
+            preset, codec, low = encode("--crf", "50", "--audio-kbps", "24")
+            self.assertEqual((preset["crf"], preset["audio"], preset["target_kbps"], codec), (50, "opus", 24, "opus"))
+            self.assertGreater(encode("--audio-kbps", "128")[2], 2 * low)
+            preset, codec, _ = encode("--crf", "50")
+            self.assertEqual((preset["audio"], codec), ("copy", "aac"))
+
     def test_agent(self):
         with tempfile.TemporaryDirectory() as folder:
             src = Path(folder) / "silent.mp4"
@@ -54,6 +76,13 @@ class DefaultTest(unittest.TestCase):
             self.assertFalse(Path(plan["output"]).exists())
             self.assertIsNone(plan["preset"]["audio"])
             self.assertEqual(invoke("--dry-run", "--quality")["preset"]["crf"], 29)
+            for flags, name in [((), "crf62-opus48"), (("--audio-kbps", "24"), "crf62-opus24"),
+                                (("--crf", "40"), "crf40"), (("--quality",), "quality"),
+                                (("--crf", "40", "--audio-kbps", "96"), "crf40-opus96"),
+                                (("--quality", "--audio-kbps", "96"), "quality-opus96")]:
+                self.assertEqual(Path(invoke("--dry-run", *flags)["output"]).name, f"silent-{name}.mp4")
+            for value in ("5", "511"):
+                self.assertEqual(invoke("--audio-kbps", value, code=2)["error"], "invalid_arguments")
             result = invoke()
             self.assertEqual(result["output_bytes"], Path(plan["output"]).stat().st_size)
             self.assertEqual(result["percent_of_original"],

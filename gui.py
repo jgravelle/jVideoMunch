@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, font, ttk
@@ -17,11 +19,22 @@ SHRINK = Path(__file__).with_name('shrink.py')
 # pythonw has no console, so FFmpeg would open one. Use python.exe with a hidden console.
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if sys.executable.lower().endswith('pythonw.exe') \
     else sys.executable
+CRF_SMALLEST, CRF_BEST = 62, 24  # The left end is the command line default.
+AUDIO_KBPS = [24, 32, 48, 64, 96, 128]
+DEFAULT_KBPS = 48
+SAMPLE_SECONDS = 10
 VIDEO_TYPES = [('Videos', '*.mp4 *.mov *.mkv *.m4v *.webm *.avi'), ('All files', '*.*')]
 
 
 class Cancelled(Exception):
     pass
+
+
+def open_file(path):
+    if os.name == 'nt':
+        os.startfile(path)
+    else:
+        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)])
 
 
 class Encoder:
@@ -31,32 +44,65 @@ class Encoder:
         self.process = None
         self.cancelled = threading.Event()
 
-    def shrink(self, source, *options):
+    def run(self, *command):
+        """Return (exit code, stdout, stderr text)."""
         extra = dict(creationflags=credit.NO_WINDOW) if os.name == 'nt' else dict(start_new_session=True)
-        self.process = subprocess.Popen([PYTHON, str(SHRINK), str(source), '--json', *options],
-                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE, **extra)
+        try:
+            self.process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **extra)
+        except FileNotFoundError:
+            raise RuntimeError(f'{command[0]} was not found. Check that FFmpeg is installed and on PATH.') from None
         if self.cancelled.is_set():
             self.stop()
         stdout, stderr = self.process.communicate()
         if self.cancelled.is_set():
             raise Cancelled
+        return self.process.returncode, stdout, stderr.decode(errors='replace').strip()
+
+    def shrink(self, source, *options):
+        _, stdout, problem = self.run(PYTHON, SHRINK, source, '--json', *options)
         try:
             result = json.loads(stdout)
         except ValueError:
-            raise RuntimeError(stderr.decode(errors='replace').strip()[-600:] or 'shrink.py failed') from None
+            raise RuntimeError(problem[-600:] or 'shrink.py failed') from None
         if not result['ok']:
             raise RuntimeError(result['message'].strip().splitlines()[-1])
         return result
 
-    def convert(self, source, with_credit):
+    def seconds(self, path):
+        code, stdout, problem = self.run('ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                                         '-of', 'json', path)
+        try:
+            length = float(json.loads(stdout)['format']['duration'])
+        except (ValueError, KeyError):
+            length = 0
+        if code or length <= 0:
+            raise RuntimeError(problem[-600:] or 'Could not read the length of this video')
+        return length
+
+    def sample(self, source, folder, *options):
+        """Compress a short piece from the middle. Return (sample path, estimated bytes for the whole video)."""
+        total = self.seconds(source)
+        piece = Path(folder) / 'sample.mkv'
+        # Copying keeps the original quality. The piece starts at a keyframe, so it can run long.
+        code, _, problem = self.run('ffmpeg', '-y', '-nostdin', '-v', 'error', '-fflags', '+genpts',
+                                    '-ss', max(0, (total - SAMPLE_SECONDS) / 2), '-t', SAMPLE_SECONDS, '-i', source,
+                                    '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', piece)
+        if code:
+            raise RuntimeError(problem[-600:] or 'Could not cut a sample from this video')
+        result = self.shrink(piece, *options)
+        piece.unlink()
+        output = Path(result['output'])
+        return output, round(result['output_bytes'] * total / self.seconds(output))
+
+    def convert(self, source, with_credit, *options):
         """Return (output path, original bytes, final bytes, warning)."""
-        plan = self.shrink(source, '--dry-run')
+        plan = self.shrink(source, '--dry-run', *options)
         output = Path(plan['output'])
         if plan['output_exists']:
             raise RuntimeError(f'{output.name} already exists')
         try:
-            result = self.shrink(source)
+            result = self.shrink(source, *options)
         except Cancelled:
             output.unlink(missing_ok=True)  # Partial file from this run. It did not exist before.
             raise
@@ -86,6 +132,9 @@ class App:
         self.encoder = None
         self.events = queue.Queue()
         self.outputs = {}
+        self.tried = {}  # The settings last used for each video.
+        self.failed = set()
+        self.samples = []
         root.title('jVideoMunch')
         root.minsize(700, 520)
         root.protocol('WM_DELETE_WINDOW', self.close)
@@ -100,7 +149,7 @@ class App:
 
         ttk.Style(root).configure('Treeview', rowheight=font.nametofont('TkDefaultFont').metrics('linespace') + 8)
         columns = dict(before=('Original', 90), after=('New size', 90), saved=('Saved', 70), status=('Status', 210))
-        self.table = ttk.Treeview(page, columns=list(columns), height=8)
+        self.table = ttk.Treeview(page, columns=list(columns), height=6)
         self.table.heading('#0', text='Video', anchor='w')
         self.table.column('#0', width=210)
         for name, (title, width) in columns.items():
@@ -122,8 +171,32 @@ class App:
         self.message = tk.StringVar(value='Add one or more videos to begin.')
         ttk.Label(page, textvariable=self.message, wraplength=640).grid(row=4, sticky='w', pady=(0, 10))
 
+        levels = ttk.LabelFrame(page, text='Size and quality', padding=12)
+        levels.grid(row=5, sticky='ew', pady=(0, 10))
+        levels.columnconfigure(2, weight=1)
+        self.video_level, self.audio_level = tk.DoubleVar(), tk.DoubleVar()
+        self.video_text, self.audio_text = tk.StringVar(), tk.StringVar()
+        self.sliders = []
+        for row, (name, level, text, last) in enumerate((
+                ('Video', self.video_level, self.video_text, CRF_SMALLEST - CRF_BEST),
+                ('Audio', self.audio_level, self.audio_text, len(AUDIO_KBPS) - 1))):
+            ttk.Label(levels, text=name).grid(row=row, sticky='w', padx=(0, 12), pady=3)
+            ttk.Label(levels, text='Smallest file').grid(row=row, column=1)
+            slider = ttk.Scale(levels, variable=level, from_=0, to=last, command=self.snap)
+            slider.grid(row=row, column=2, sticky='ew', padx=8)
+            self.sliders.append(slider)
+            ttk.Label(levels, text='Best quality').grid(row=row, column=3)
+            ttk.Label(levels, textvariable=text, width=18, anchor='e').grid(row=row, column=4)
+        row = ttk.Frame(levels)
+        row.grid(row=2, columnspan=5, sticky='w', pady=(8, 0))
+        self.sample_button = ttk.Button(row, text=f'Try {SAMPLE_SECONDS} seconds', command=self.try_sample)
+        self.reset_button = ttk.Button(row, text='Reset to defaults', command=self.reset)
+        for button in (self.sample_button, self.reset_button):
+            button.pack(side='left', padx=(0, 8))
+        self.reset()
+
         box = ttk.LabelFrame(page, text='Settings', padding=12)
-        box.grid(row=5, sticky='ew')
+        box.grid(row=6, sticky='ew')
         box.columnconfigure(1, weight=1)
         self.credit = tk.BooleanVar(value=credit.credit_at_startup(self.state))
         ttk.Checkbutton(box, text='Add a 2-second summary screen and jVideoMunch credit to the end of each video',
@@ -146,6 +219,60 @@ class App:
         if credit.needs_recheck(self.state):
             self.activate(quiet=True)
 
+    # Size and quality
+
+    def settings(self):
+        return ('--crf', str(CRF_SMALLEST - round(self.video_level.get())),
+                '--audio-kbps', str(AUDIO_KBPS[round(self.audio_level.get())]))
+
+    def snap(self, _=None):
+        for level in (self.video_level, self.audio_level):
+            level.set(round(level.get()))
+        _, crf, _, kbps = self.settings()
+        self.video_text.set(f'CRF {crf}' + (' (default)' if int(crf) == CRF_SMALLEST else ''))
+        self.audio_text.set(f'{kbps} kbps' + (' (default)' if int(kbps) == DEFAULT_KBPS else ''))
+        self.refresh()
+
+    def reset(self):
+        self.video_level.set(0)
+        self.audio_level.set(AUDIO_KBPS.index(DEFAULT_KBPS))
+        self.snap()
+
+    def try_sample(self):
+        item = (self.table.selection() or self.table.get_children())[0]
+        folder = tempfile.mkdtemp(prefix='jvideomunch-')
+        self.samples.append(folder)  # Kept until the app closes, because a player may have it open.
+        self.encoder = Encoder()
+        self.message.set(f'Compressing a short sample of {Path(item).name}...')
+        threading.Thread(target=self.sample_work, args=(self.encoder, item, folder, self.settings()),
+                         daemon=True).start()
+        self.refresh()
+
+    def sample_work(self, encoder, item, folder, settings):
+        try:
+            result = encoder.sample(item, folder, *settings)
+        except Cancelled:
+            result = 'Cancelled.'
+        except Exception as exc:
+            result = f'{Path(item).name}: {exc}'
+        self.events.put(('sample', item, result))
+
+    def finish_sample(self, item, result):
+        self.encoder = None
+        if isinstance(result, str):
+            self.message.set(result)
+            return
+        output, estimate = result
+        before = Path(item).stat().st_size
+        change = f'about {100 * (1 - estimate / before):.0f}% smaller' if estimate < before else 'no smaller than the original'
+        text = (f'Rough estimate for {Path(item).name}: {credit.megabytes(estimate)}, {change}. '
+                'This is based on one short piece, so the full video may differ.')
+        try:
+            open_file(output)
+        except OSError:
+            text += f' No app could open the sample: {output}'
+        self.message.set(text)
+
     # Videos
 
     def choose(self):
@@ -160,7 +287,9 @@ class App:
         self.refresh()
 
     def waiting(self):
-        return [i for i in self.table.get_children() if self.table.set(i, 'status') in ('Ready', 'Cancelled')]
+        """New videos, or else the selected ones if the sliders have moved since they were compressed."""
+        return ([i for i in self.table.get_children() if self.table.set(i, 'status') in ('Ready', 'Cancelled')]
+                or [i for i in self.table.selection() if self.tried.get(i) != self.settings()])
 
     def refresh(self):
         busy = self.encoder is not None
@@ -168,6 +297,9 @@ class App:
         self.start_button.state(['disabled' if busy or not self.waiting() else '!disabled'])
         self.cancel_button.state(['!disabled' if busy else 'disabled'])
         self.show_button.state(['!disabled' if chosen and chosen[0] in self.outputs else 'disabled'])
+        self.sample_button.state(['disabled' if busy or not self.table.get_children() else '!disabled'])
+        for control in (*self.sliders, self.reset_button):
+            control.state(['disabled' if busy else '!disabled'])
         if busy:
             self.progress.pack(side='right', fill='x', expand=True)
             self.progress.start(12)
@@ -176,19 +308,27 @@ class App:
             self.progress.pack_forget()
 
     def start(self):
+        items, settings = self.waiting(), self.settings()
+        self.failed.clear()
+        for item in items:
+            self.tried[item] = settings
+            self.outputs.pop(item, None)
+            self.table.set(item, 'after', '')
+            self.table.set(item, 'saved', '')
+            self.table.set(item, 'status', 'Ready')
         self.encoder = Encoder()
         self.message.set('Compressing. Long videos can take a while.')
-        threading.Thread(target=self.work, args=(self.encoder, self.waiting(), self.credit.get()),
+        threading.Thread(target=self.work, args=(self.encoder, items, self.credit.get(), settings),
                          daemon=True).start()
         self.refresh()
 
-    def work(self, encoder, items, with_credit):
+    def work(self, encoder, items, with_credit, settings):
         for item in items:
             if encoder.cancelled.is_set():
                 break
             self.events.put(('status', item, 'Compressing...'))
             try:
-                self.events.put(('done', item, encoder.convert(item, with_credit)))
+                self.events.put(('done', item, encoder.convert(item, with_credit, *settings)))
             except Cancelled:
                 self.events.put(('status', item, 'Cancelled'))
             except Exception as exc:
@@ -200,7 +340,10 @@ class App:
             kind, item, value = self.events.get()
             if kind == 'status':
                 self.table.set(item, 'status', value)
+            elif kind == 'sample':
+                self.finish_sample(item, value)
             elif kind == 'failed':
+                self.failed.add(item)
                 self.table.set(item, 'status', value)
                 self.message.set(f'{Path(item).name}: {value}')
             elif kind == 'done':
@@ -213,11 +356,9 @@ class App:
                 self.finish_activation(*value)
             elif kind == 'finished':
                 self.encoder = None
-                failed = [i for i in self.table.get_children()
-                          if i not in self.outputs and self.table.set(i, 'status') not in ('Ready', 'Cancelled')]
                 if value:
                     self.message.set('Cancelled.')
-                elif not failed:
+                elif not self.failed:
                     self.message.set('Finished. The smaller copies are next to your originals.')
             self.refresh()
         self.root.after(100, self.poll)
@@ -237,6 +378,8 @@ class App:
     def close(self):
         if self.encoder:
             self.encoder.stop()
+        for folder in self.samples:
+            shutil.rmtree(folder, ignore_errors=True)
         self.root.destroy()
 
     # Credit and license

@@ -7,6 +7,8 @@ python shrink.py "input.mp4" --dry-run --json
 python shrink.py "input.mp4" --json
 ```
 
+Optional settings: `--crf N` (0 to 63, higher is smaller) or `--quality` (CRF 29) for video, and `--audio-kbps N` (6 to 510) for Opus audio. Without `--audio-kbps`, both video options copy the audio instead of re-encoding it. Each combination has its own output name, so read `output` instead of building the path yourself.
+
 The first command probes the source and reports the plan without writing. It does not estimate output size. The second waits for encoding to finish, which can take a while on long videos.
 
 With `--json`, stdout holds one JSON object. Keep stderr separate. The exception is `--help`, which prints human-readable text.
@@ -75,7 +77,7 @@ Exit 0 means success, 2 means the request cannot be carried out as given, and 1 
 | 2 | `output_exists` | See below |
 | 1 | `file_not_found` | Usually `ffmpeg` or `ffprobe` is missing from PATH |
 | 1 | `ffprobe_failed` | The source is unreadable or damaged. Use the original |
-| 1 | `ffmpeg_failed` | Read `message`. Common causes are a missing encoder or, with `--quality` or `--crf`, audio that MP4 cannot hold |
+| 1 | `ffmpeg_failed` | Read `message`. Common causes are a missing encoder or, with `--quality` or `--crf` alone, audio that MP4 cannot hold. Adding `--audio-kbps 48` re-encodes it |
 | 1 | `processing_failed` | Read `message`. Check permissions and disk space |
 
 An existing output may be a finished copy from an earlier run or a partial file from a failed or interrupted one. The tool cannot tell which, so do not assume it is usable. Move it aside, then retry.
