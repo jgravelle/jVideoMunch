@@ -1,4 +1,5 @@
 from fractions import Fraction
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import tkinter as tk
 import unittest
 from unittest import mock
 
+import compare
 import credit
 import gui
 
@@ -113,8 +115,8 @@ class EncoderTest(unittest.TestCase):
                 make(source, seconds=seconds, sound=sound)
                 original = source.read_bytes()
                 encoder = gui.Encoder()
-                output, estimate = encoder.sample(source, temp, '--crf', '50', '--audio-kbps', '32')
-                self.assertEqual(list(temp.iterdir()), [output])
+                piece, output, estimate = encoder.sample(source, temp, '--crf', '50', '--audio-kbps', '32')
+                self.assertEqual(set(temp.iterdir()), {piece, output})
                 length = encoder.seconds(output)
                 self.assertAlmostEqual(length, min(seconds, gui.SAMPLE_SECONDS), delta=.5)
                 self.assertAlmostEqual(estimate, output.stat().st_size * seconds / length, delta=estimate * .05)
@@ -191,6 +193,103 @@ class LicenseTest(unittest.TestCase):
         self.assertFalse(app().credit.get(), 'with a license the choice sticks')
 
 
+class CompareTest(unittest.TestCase):
+    """Check compared frames against a full decode and a search through every original frame."""
+
+    def pictures(self, path):
+        data = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:v:0', '-fps_mode',
+                                        'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+        size = 320 * 180 * 3
+        return [data[i:i + size] for i in range(0, len(data), size)]
+
+    def matches(self, before, after, count=None):
+        frames = compare.Frames(before, after, count)
+        frames.load()
+        originals, copies = self.pictures(before), self.pictures(after)
+        self.assertEqual(len(set(originals)), len(originals), 'the test needs frames that all differ')
+        self.assertEqual(len(frames.times), count or len(copies))
+        last = len(frames.times) - 1
+        for index in sorted({0, 1, 2, last // 3, last // 2, last // 2 + 1, last - 1, last}):
+            original, copy = (data.split(b'\n', 3)[3] for data in frames.pair(index))
+            self.assertEqual(copies.index(copy), index)
+            truth = min(range(len(originals)),
+                        key=lambda i: compare.difference(originals[i][::31], copies[index][::31]))
+            self.assertEqual(originals.index(original), truth, f'frame {index} of the copy')
+
+    def check(self, name, *options, seconds=3, filters='null', card=False):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / name
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
+                            '-f', 'lavfi', '-i', 'sine=sample_rate=44100', '-t', str(seconds), '-vf', filters,
+                            '-pix_fmt', 'yuv420p', *options, str(source)], check=True)
+            encoder = gui.Encoder()
+            output, _, _, warning = encoder.convert(source, card)
+            self.assertIsNone(warning)
+            self.matches(source, output, encoder.frames)
+
+    def test_b_frames_and_summary_screen(self):
+        self.check('clip.mp4', '-c:v', 'libx264', '-bf', '3', card=True)
+
+    def test_variable_rate(self):
+        self.check('clip.mp4', '-c:v', 'libx264', '-fps_mode', 'vfr', card=True,
+                   filters=r"select='not(between(mod(n\,20)\,3\,8))+eq(n\,0)'")
+
+    def test_ten_bit(self):
+        self.check('clip.mkv', '-c:v', 'ffv1', '-pix_fmt', 'yuv420p10le')
+
+    def test_avi(self):  # Stores no times for some frames.
+        self.check('clip.avi', '-c:v', 'mpeg4', '-bf', '2')
+
+    def test_transport_stream(self):  # Starts at 1.4 seconds, not zero.
+        self.check('clip.ts', '-c:v', 'libx264', '-bf', '2')
+
+    def test_late_video(self):
+        self.check('clip.mkv', '-c:v', 'libx264', filters='setpts=PTS+0.5/TB', card=True)
+
+    def test_window(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f'no display: {exc}')
+        self.addCleanup(root.destroy)
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'clip.mkv'
+            make(source, size='1280x720')
+            output = gui.Encoder().convert(source, False)[0]
+            window = compare.Window(root, 'clip', compare.Frames(source, output))
+
+            def settle():
+                deadline = time.time() + 20
+                while not window.message.get().startswith('Drag'):
+                    self.assertLess(time.time(), deadline, window.message.get())
+                    root.update()
+                    time.sleep(.01)
+            settle()
+            self.assertEqual(window.index, 15)
+            self.assertEqual(window.images[0].width(), window.images[1].width())
+            window.step(1)
+            window.actual.set(True)
+            window.ask()
+            settle()
+            self.assertEqual((window.index, window.images[1].width(), window.images[1].height()), (16, 1280, 720))
+            for share in (0, .25, 1):
+                window.divider = share
+                window.place()
+                root.update()
+                self.assertAlmostEqual(window.right.winfo_x(), share * window.left.winfo_width(), delta=1)
+                self.assertEqual(window.right.coords('frame')[0] + window.right.winfo_x(), window.left.coords('frame')[0])
+            window.close()
+            window.close()
+
+    def test_sample(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'clip.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30',
+                            '-t', '25', '-c:v', 'libx264', '-g', '100', str(source)], check=True)
+            piece, output, _ = gui.Encoder().sample(source, folder)
+            self.matches(piece, output)
+
+
 class SliderTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -225,7 +324,7 @@ class SliderTest(unittest.TestCase):
             app.start()
         self.assertEqual(thread.call_args[1]['args'][-1], app.settings())
         self.assertTrue(app.sliders[0].instate(['disabled']))
-        app.events.put(('done', item, (self.clip, 1000, 100, None)))
+        app.events.put(('done', item, (self.clip, 1000, 100, None, None)))
         app.events.put(('finished', None, False))
         app.poll()
         self.root.update()
@@ -237,11 +336,13 @@ class SliderTest(unittest.TestCase):
     def test_sample_message(self):
         app, item = self.app, str(self.clip.absolute())
         with mock.patch.object(gui, 'open_file') as opened:
-            app.finish_sample(item, (self.clip, 250))
+            app.finish_sample(item, (self.clip, self.clip, 250))
+        app.refresh()
+        self.assertTrue(app.compare_button.instate(['!disabled']))
         opened.assert_called_once_with(self.clip)
         self.assertIn('about 75% smaller', app.message.get())
         with mock.patch.object(gui, 'open_file', side_effect=OSError):
-            app.finish_sample(item, (self.clip, 2000))
+            app.finish_sample(item, (self.clip, self.clip, 2000))
         self.assertIn('no smaller than the original', app.message.get())
         self.assertIn('No app could open', app.message.get())
         self.assertEqual(app.table.set(item, 'status'), 'Ready')

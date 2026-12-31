@@ -98,6 +98,8 @@ On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run
 
 Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults, and the video slider starts at its smallest setting. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
 
+**Compare** shows the same frame from the original and the compressed copy, with a divider you drag across the picture. It works on a finished video or on your latest sample. Use the slider or the arrow keys to change frames, and turn on **Actual pixels** to look closely. Still frames cannot show flicker, motion or sound, so play the copy too.
+
 By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A jVideoMunch license remembers your choice. It is a one-time payment, and you choose the amount.
 
 The app only goes online to check a license key, when you activate it and about once a week after that. It sends the key and nothing about your videos. The command line never adds the summary screen or contacts the license server.

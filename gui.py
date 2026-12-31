@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import filedialog, font, ttk
 import webbrowser
 
+import compare
 import credit
 
 SHRINK = Path(__file__).with_name('shrink.py')
@@ -42,6 +43,7 @@ class Encoder:
 
     def __init__(self):
         self.process = None
+        self.frames = None  # Frames in the last copy, without the summary screen.
         self.cancelled = threading.Event()
 
     def run(self, *command):
@@ -81,7 +83,8 @@ class Encoder:
         return length
 
     def sample(self, source, folder, *options):
-        """Compress a short piece from the middle. Return (sample path, estimated bytes for the whole video)."""
+        """Compress a short piece from the middle. Return (original piece, compressed piece,
+        estimated bytes for the whole video)."""
         total = self.seconds(source)
         piece = Path(folder) / 'sample.mkv'
         # Copying keeps the original quality. The piece starts at a keyframe, so it can run long.
@@ -91,9 +94,8 @@ class Encoder:
         if code:
             raise RuntimeError(problem[-600:] or 'Could not cut a sample from this video')
         result = self.shrink(piece, *options)
-        piece.unlink()
         output = Path(result['output'])
-        return output, round(result['output_bytes'] * total / self.seconds(output))
+        return piece, output, round(result['output_bytes'] * total / self.seconds(output))
 
     def convert(self, source, with_credit, *options):
         """Return (output path, original bytes, final bytes, warning)."""
@@ -107,8 +109,10 @@ class Encoder:
             output.unlink(missing_ok=True)  # Partial file from this run. It did not exist before.
             raise
         size, warning = result['output_bytes'], None
+        self.frames = None
         if with_credit:
             try:
+                self.frames = int(credit.probe(output)[0]['nb_frames'])
                 size = credit.add_end_card(output, result['input_bytes'])
             except Exception as exc:
                 warning = f'Saved without the summary screen: {exc}'
@@ -135,6 +139,8 @@ class App:
         self.tried = {}  # The settings last used for each video.
         self.failed = set()
         self.samples = []
+        self.pairs = {}  # What Compare shows for each video: (before, after, frame count, title).
+        self.comparison = None
         root.title('jVideoMunch')
         root.minsize(700, 520)
         root.protocol('WM_DELETE_WINDOW', self.close)
@@ -165,7 +171,8 @@ class App:
         self.start_button = ttk.Button(bar, text='Compress', command=self.start)
         self.cancel_button = ttk.Button(bar, text='Cancel', command=self.cancel)
         self.show_button = ttk.Button(bar, text='Show in folder', command=self.show)
-        for button in (self.add_button, self.start_button, self.cancel_button, self.show_button):
+        self.compare_button = ttk.Button(bar, text='Compare', command=self.compare)
+        for button in (self.add_button, self.start_button, self.cancel_button, self.show_button, self.compare_button):
             button.pack(side='left', padx=(0, 8))
         self.progress = ttk.Progressbar(bar, mode='indeterminate')
         self.message = tk.StringVar(value='Add one or more videos to begin.')
@@ -262,7 +269,9 @@ class App:
         if isinstance(result, str):
             self.message.set(result)
             return
-        output, estimate = result
+        piece, output, estimate = result
+        self.pairs[item] = piece, output, None, f'sample of {Path(item).name}'
+        self.table.selection_set(item)
         before = Path(item).stat().st_size
         change = f'about {100 * (1 - estimate / before):.0f}% smaller' if estimate < before else 'no smaller than the original'
         text = (f'Rough estimate for {Path(item).name}: {credit.megabytes(estimate)}, {change}. '
@@ -297,6 +306,7 @@ class App:
         self.start_button.state(['disabled' if busy or not self.waiting() else '!disabled'])
         self.cancel_button.state(['!disabled' if busy else 'disabled'])
         self.show_button.state(['!disabled' if chosen and chosen[0] in self.outputs else 'disabled'])
+        self.compare_button.state(['!disabled' if chosen and chosen[0] in self.pairs else 'disabled'])
         self.sample_button.state(['disabled' if busy or not self.table.get_children() else '!disabled'])
         for control in (*self.sliders, self.reset_button):
             control.state(['disabled' if busy else '!disabled'])
@@ -313,6 +323,7 @@ class App:
         for item in items:
             self.tried[item] = settings
             self.outputs.pop(item, None)
+            self.pairs.pop(item, None)
             self.table.set(item, 'after', '')
             self.table.set(item, 'saved', '')
             self.table.set(item, 'status', 'Ready')
@@ -328,7 +339,7 @@ class App:
                 break
             self.events.put(('status', item, 'Compressing...'))
             try:
-                self.events.put(('done', item, encoder.convert(item, with_credit, *settings)))
+                self.events.put(('done', item, (*encoder.convert(item, with_credit, *settings), encoder.frames)))
             except Cancelled:
                 self.events.put(('status', item, 'Cancelled'))
             except Exception as exc:
@@ -347,8 +358,9 @@ class App:
                 self.table.set(item, 'status', value)
                 self.message.set(f'{Path(item).name}: {value}')
             elif kind == 'done':
-                output, before, after, warning = value
+                output, before, after, warning, frames = value
                 self.outputs[item] = output
+                self.pairs[item] = item, output, frames, Path(item).name
                 self.table.item(item, values=(credit.megabytes(before), credit.megabytes(after),
                                               f'{100 * (1 - after / before):.1f}%', warning or 'Done'))
                 self.table.selection_set(item)
@@ -375,7 +387,15 @@ class App:
         else:
             webbrowser.open(output.parent.as_uri())
 
+    def compare(self):
+        if self.comparison:
+            self.comparison.close()
+        before, after, frames, title = self.pairs[self.table.selection()[0]]
+        self.comparison = compare.Window(self.root, title, compare.Frames(before, after, frames))
+
     def close(self):
+        if self.comparison:
+            self.comparison.close()
         if self.encoder:
             self.encoder.stop()
         for folder in self.samples:
