@@ -28,6 +28,7 @@ FORMATS = {
                  audio=[48, 64, 96, 128, 160, 192], kbps=96),
 }
 SAMPLE_SECONDS = 10
+JCODEMUNCH_URL = 'https://jcodemunch.com'
 VIDEO_TYPES = [('Videos', '*.mp4 *.mov *.mkv *.m4v *.webm *.avi'), ('All files', '*.*')]
 
 
@@ -143,11 +144,12 @@ class App:
         self.tried = {}  # The settings last used for each video.
         self.failed = set()
         self.samples = []
+        self.leaving = False
         self.pairs = {}  # What Compare shows for each video: (before, after, frame count, title).
         self.comparison = None
         root.title('jVideoMunch')
         root.minsize(700, 520)
-        root.protocol('WM_DELETE_WINDOW', self.close)
+        root.protocol('WM_DELETE_WINDOW', self.leave)
         page = ttk.Frame(root, padding=16)
         page.pack(fill='both', expand=True)
         page.columnconfigure(0, weight=1)
@@ -409,6 +411,22 @@ class App:
         before, after, frames, title = self.pairs[self.table.selection()[0]]
         self.comparison = compare.Window(self.root, title, compare.Frames(before, after, frames))
 
+    def leave(self):
+        """Close the app, after a short message if there is no license."""
+        if self.leaving:
+            return
+        self.leaving = True
+        if self.encoder:
+            self.encoder.stop()
+        if not credit.licensed(self.state):
+            self.root.deiconify()  # The message would stay hidden behind a minimized window.
+            visit = 'Visit jCodeMunch.com'
+            if self.ask('Before you go', "Now that you're saving disk space, start saving AI tokens with jCodeMunch!",
+                        'jCodeMunch lets AI coding agents fetch just the code they need instead of reading whole files.',
+                        visit, 'Close') == visit:
+                webbrowser.open(JCODEMUNCH_URL)
+        self.close()
+
     def close(self):
         if self.comparison:
             self.comparison.close()
@@ -430,41 +448,46 @@ class App:
             self.state['credit'] = self.credit.get()
             credit.save(self.state)
 
-    def ask_to_support(self):
-        """Return True to turn the credit off for this session."""
-        answer = tk.BooleanVar(value=False)
+    def ask(self, title, heading, text, *choices):
+        """Show a message and return the chosen button. Closing it counts as the last one."""
+        answer = tk.StringVar(value=choices[-1])
         window = tk.Toplevel(self.root)
-        window.title('Support jVideoMunch')
+        window.title(title)
         window.transient(self.root)
         window.resizable(False, False)
         page = ttk.Frame(window, padding=20)
         page.pack()
-        ttk.Label(page, text='Keep the credit off for good?', font=('Segoe UI', 13, 'bold')).pack(anchor='w')
-        ttk.Label(page, wraplength=430, justify='left', text=(
-            'The credit helps other people find jVideoMunch, which is free. A license keeps it off for good: '
-            'one-time payment, you choose the amount.\n\n'
-            'Or turn it off for now, and it comes back the next time you start the app.')).pack(anchor='w', pady=(8, 16))
+        ttk.Label(page, text=heading, font=('Segoe UI', 13, 'bold'), wraplength=430, justify='left').pack(anchor='w')
+        ttk.Label(page, text=text, wraplength=430, justify='left').pack(anchor='w', pady=(8, 16))
         row = ttk.Frame(page)
         row.pack(anchor='e')
 
-        def choose(value, buy=False):
+        def choose(value):
             answer.set(value)
             window.destroy()
-            if buy:
-                self.get_license()
 
-        if credit.SUPPORT_URL:
-            ttk.Button(row, text='Support jVideoMunch', command=lambda: choose(True, True)).pack(side='left', padx=4)
-        ttk.Button(row, text='Turn off for now', command=lambda: choose(True)).pack(side='left', padx=4)
-        keep = ttk.Button(row, text='Keep it on', command=lambda: choose(False))
-        keep.pack(side='left', padx=4)
-        window.bind('<Escape>', lambda _: choose(False))
+        for choice in choices:
+            button = ttk.Button(row, text=choice, command=lambda choice=choice: choose(choice))
+            button.pack(side='left', padx=4)
+        window.bind('<Escape>', lambda _: window.destroy())
         window.update_idletasks()
         window.geometry(f'+{self.root.winfo_rootx() + 90}+{self.root.winfo_rooty() + 120}')
-        keep.focus_set()
+        button.focus_set()
         window.grab_set()
         self.root.wait_window(window)
         return answer.get()
+
+    def ask_to_support(self):
+        """Return True to turn the credit off for this session."""
+        support, off, keep = 'Support jVideoMunch', 'Turn off for now', 'Keep it on'
+        choice = self.ask('Support jVideoMunch', 'Keep the credit off for good?', (
+            'The credit helps other people find jVideoMunch, which is free. A license keeps it off for good: '
+            'one-time payment, you choose the amount.\n\n'
+            'Or turn it off for now, and it comes back the next time you start the app.'),
+            *([support] if credit.SUPPORT_URL else []), off, keep)
+        if choice == support:
+            self.get_license()
+        return choice != keep
 
     def get_license(self):
         webbrowser.open(credit.SUPPORT_URL)

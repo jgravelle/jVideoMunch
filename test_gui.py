@@ -348,6 +348,26 @@ class SliderTest(unittest.TestCase):
         app.format_buttons[0].invoke()
         self.assertEqual(app.settings(), ('--crf', '47', '--audio-kbps', '48'))
 
+    def test_closing_message(self):
+        for state, answer, asked, opened in [
+                ({}, 'Close', 1, 0), ({}, 'Visit jCodeMunch.com', 1, 1),
+                ({'license': 'K', 'valid': False}, 'Close', 1, 0), ({'license': 'K', 'valid': True}, 'Close', 0, 0)]:
+            with self.subTest(state=state, answer=answer), mock.patch('webbrowser.open') as browser, \
+                    mock.patch.object(self.app, 'ask', return_value=answer) as ask, \
+                    mock.patch.object(self.app, 'close') as close:
+                self.app.state, self.app.leaving = state, False
+                self.app.leave()
+                self.app.leave()  # A second click while the message is open does nothing.
+                self.assertEqual((ask.call_count, browser.call_count, close.call_count), (asked, opened, 1))
+
+    def test_support_choices(self):
+        with mock.patch('webbrowser.open') as browser, mock.patch.object(self.app, 'ask') as ask:
+            for answer, off, visits in [('Keep it on', False, 0), ('Turn off for now', True, 0),
+                                        ('Support jVideoMunch', True, 1)]:
+                ask.return_value = answer
+                self.assertEqual(self.app.ask_to_support(), off)
+                self.assertEqual(browser.call_count, visits)
+
     def test_moving_a_slider_allows_another_run(self):
         app, item = self.app, str(self.clip.absolute())
         with mock.patch('threading.Thread') as thread:
