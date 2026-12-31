@@ -1,15 +1,15 @@
 ---
 name: jvideomunch
-description: Compress, shrink or reduce the file size of a video, and report the space saved. Use this instead of writing your own FFmpeg command whenever the user wants a smaller video, a video is over an upload limit, or a large video is about to be sent to a model or service. Runs locally, keeps the original and never overwrites a file.
+description: Compress, shrink or reduce the file size of a video, or save its key moments as a few images that you can read. Use this instead of writing your own FFmpeg command whenever the user wants a smaller video, a video is over an upload limit, a large video is about to be sent to a model or service, or you need to see what happens in a video or screen recording, such as a bug report. Runs locally, keeps the original and never overwrites a file.
 ---
 
 # jVideoMunch
 
-Run `shrink.py` from the folder that holds this file. In Claude Code, that folder is `${CLAUDE_SKILL_DIR}`. In other tools, use the folder you loaded this file from.
+The scripts, `shrink.py` and `keyframes.py`, are in the folder that holds this file. In Claude Code, that folder is `${CLAUDE_SKILL_DIR}`. In other tools, use the folder you loaded this file from.
 
 It needs Python 3.9 or later, plus `ffmpeg` (with `libsvtav1` and `libopus`) and `ffprobe` on PATH. If one is missing, tell the user what to install and stop.
 
-## Steps
+## Compress a video
 
 1. Check the plan. This writes nothing:
 
@@ -23,7 +23,19 @@ It needs Python 3.9 or later, plus `ffmpeg` (with `libsvtav1` and `libopus`) and
 
 3. Read the JSON result. If `ok` is `true`, report `output`, `input_bytes`, `output_bytes` and `reduction_percent`. If not, use the error table in [AGENTS.md](AGENTS.md).
 
+## See what happens in a video
+
+To find an error or follow the steps in a screen recording, save its key moments as images:
+
+```
+python "${CLAUDE_SKILL_DIR}/keyframes.py" "input.mp4" --json
+```
+
+If `ok` is `true`, check `images`, read `frames_file`, then view the images in time order. Some are cutouts of the part of the screen that changed. If text is too small to read, run it again with `--long-edge 1600`. Say so if the images do not show something, because very brief messages and the action that led to an error can be missing. See [AGENTS.md](AGENTS.md#key-frames) for the fields.
+
 ## Settings
+
+These are for `shrink.py`.
 
 The defaults balance size and quality. Change them only if the user cares about one more than the other:
 

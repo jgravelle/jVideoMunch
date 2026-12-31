@@ -31,6 +31,7 @@ Large videos are slow to move and can exceed upload limits. jVideoMunch makes a 
 - **Standalone utility:** use the [desktop app](#desktop-app) or shrink a video from the command line.
 - **Workflow add-on:** call it from a script, app, or batch job and read the JSON result.
 - **AI agents:** preprocess a video before sending it to a multimodal model, or [install it as a skill](#use-it-as-an-ai-skill).
+- **Bug reports:** turn a screen recording into a few [key frames](#key-frames).
 
 ### The agent workflow
 
@@ -101,6 +102,30 @@ Higher CRF values generally give smaller files and lower quality. Copied audio m
 
 Compression is lossy. Size and quality vary by content, and some inputs may shrink very little or even grow. The tool is intended for SDR MP4 input. Keep the original.
 
+## Key frames
+
+`keyframes.py` saves the moments that matter in a video as a few images. It is made for screen recordings, such as a bug report, and for AI tools that read images but not video.
+
+```powershell
+python keyframes.py "input.mp4" --json
+```
+
+It looks for changes on screen and saves one image of each new state, so an error that shows for about a second is usually kept and long quiet stretches add little. The images go in a new `input-keyframes` folder beside the video, with a `frames.json` that lists the time of each one. Small changes are saved as full-size cutouts of that part of the screen. Your video is not changed, and an existing folder is never overwritten.
+
+| Option | What it does |
+| --- | --- |
+| `--long-edge 1600` | Makes full images larger, for small text. The default is 960 pixels, and it accepts 320 to 3840 |
+| `--full-frames` | Always saves the whole picture instead of cutouts |
+| `--dry-run` | Shows the plan and writes nothing |
+
+Go back to the video when details matter. Key frames can:
+
+- Miss messages shown for less than about half a second, or while much of the screen is moving.
+- Skip the action that led to an error, or first show the error a few seconds late.
+- Treat two pictures as alike when only a few characters differ, such as an error code.
+
+Sound is ignored. Videos with constant motion produce many images. A long video can take several minutes.
+
 ## Desktop app
 
 <img width="376" height="440" alt="image" src="https://github.com/user-attachments/assets/ae82485a-6092-4687-b255-c61abb30cb01" />
@@ -108,6 +133,8 @@ Compression is lossy. Size and quality vary by content, and some inputs may shri
 On Windows, double-click `gui.cmd` or drag videos onto it. On other systems, run `python gui.py`. The app needs the same setup as the command line, plus Tkinter, which most Python installers include. Add several videos and it compresses them one after another.
 
 Two sliders trade file size for quality, one for video and one for audio. They start at the command line defaults. Slide video to **Smallest file** for maximum compression. Under **Format**, choose H.264 if a site or player rejects the AV1 file. **Try 10 seconds** compresses a short piece from the middle of a video, opens it in your usual player, and gives a rough size estimate for the whole video. One short piece may not represent the rest.
+
+**Save key frames** saves the [key moments](#key-frames) of the selected video as images, in a folder next to it.
 
 **Compare** shows the same frame from the original and the compressed copy, with a divider you drag across the picture. It works on a finished video or on your latest sample. Use the slider or the arrow keys to change frames, and turn on **Actual pixels** to look closely. Still frames cannot show flicker, motion or sound, so play the copy too.
 
@@ -194,7 +221,7 @@ The main figures use the defaults, CRF 47 and 48 kbps audio. The figures in pare
 python -m unittest -v
 ```
 
-The tests cover the command line and the desktop app, using short synthetic clips in a temporary folder. No sample media is needed.
+The tests cover both commands and the desktop app, using short synthetic clips in a temporary folder. No sample media is needed.
 
 ## License
 
