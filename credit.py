@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SUPPORT_URL = ''  # Stripe Payment Link. The "Support jVideoMunch" button stays hidden while this is empty.
+SUPPORT_URL = 'https://buy.stripe.com/cNieVd1BL7UA5Bse0U1gs0j'  # Empty hides the "Support jVideoMunch" button.
 VALIDATE_URL = 'https://jcodemunch.com/validate.php'
 PRODUCT = 'jvideomunch'
 RECHECK_SECONDS = 7 * 24 * 60 * 60
