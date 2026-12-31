@@ -211,7 +211,7 @@ class CompareTest(unittest.TestCase):
         last = len(frames.times) - 1
         for index in sorted({0, 1, 2, last // 3, last // 2, last // 2 + 1, last - 1, last}):
             original, copy = (data.split(b'\n', 3)[3] for data in frames.pair(index))
-            self.assertEqual(copies.index(copy), index)
+            self.assertTrue(copy == copies[index], f'frame {index} of the copy')  # Repeats can be identical.
             truth = min(range(len(originals)),
                         key=lambda i: compare.difference(originals[i][::31], copies[index][::31]))
             self.assertEqual(originals.index(original), truth, f'frame {index} of the copy')
