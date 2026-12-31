@@ -17,6 +17,7 @@ import compare
 import credit
 
 SHRINK = Path(__file__).with_name('shrink.py')
+KEYFRAMES = Path(__file__).with_name('keyframes.py')
 # pythonw has no console, so FFmpeg would open one. Use python.exe with a hidden console.
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if sys.executable.lower().endswith('pythonw.exe') \
     else sys.executable
@@ -66,12 +67,12 @@ class Encoder:
             raise Cancelled
         return self.process.returncode, stdout, stderr.decode(errors='replace').strip()
 
-    def shrink(self, source, *options):
-        _, stdout, problem = self.run(PYTHON, SHRINK, source, '--json', *options)
+    def shrink(self, source, *options, tool=SHRINK):
+        _, stdout, problem = self.run(PYTHON, tool, source, '--json', *options)
         try:
             result = json.loads(stdout)
         except ValueError:
-            raise RuntimeError(problem[-600:] or 'shrink.py failed') from None
+            raise RuntimeError(problem[-600:] or f'{tool.name} failed') from None
         if not result['ok']:
             raise RuntimeError(result['message'].strip().splitlines()[-1])
         return result
@@ -122,6 +123,21 @@ class Encoder:
             except Exception as exc:
                 warning = f'Saved without the summary screen: {exc}'
         return output, result['input_bytes'], size, warning
+
+    def keyframes(self, source):
+        """Save key moments as images. Return (folder, number of images)."""
+        plan = self.shrink(source, '--dry-run', tool=KEYFRAMES)
+        folder = Path(plan['output'])
+        partial = folder.with_name(folder.name + '.partial')
+        if folder.exists():
+            raise RuntimeError(f'{folder.name} already exists')
+        if partial.exists():
+            raise RuntimeError(f'{partial.name} is left from an unfinished run. Delete it and try again.')
+        try:
+            return folder, self.shrink(source, tool=KEYFRAMES)['images']
+        except Cancelled:
+            shutil.rmtree(partial, ignore_errors=True)  # Unfinished, from this run. It did not exist before.
+            raise
 
     def stop(self):
         self.cancelled.set()
@@ -178,7 +194,9 @@ class App:
         self.cancel_button = ttk.Button(bar, text='Cancel', command=self.cancel)
         self.show_button = ttk.Button(bar, text='Show in folder', command=self.show)
         self.compare_button = ttk.Button(bar, text='Compare', command=self.compare)
-        for button in (self.add_button, self.start_button, self.cancel_button, self.show_button, self.compare_button):
+        self.keyframes_button = ttk.Button(bar, text='Save key frames', command=self.save_keyframes)
+        for button in (self.add_button, self.start_button, self.cancel_button, self.show_button, self.compare_button,
+                       self.keyframes_button):
             button.pack(side='left', padx=(0, 8))
         self.progress = ttk.Progressbar(bar, mode='indeterminate')
         self.message = tk.StringVar(value='Add one or more videos to begin.')
@@ -300,6 +318,34 @@ class App:
             text += f' No app could open the sample: {output}'
         self.message.set(text)
 
+    # Key frames
+
+    def save_keyframes(self):
+        item = self.table.selection()[0]
+        self.encoder = Encoder()
+        self.message.set(f'Looking for key moments in {Path(item).name}. Long videos can take several minutes.')
+        threading.Thread(target=self.keyframes_work, args=(self.encoder, item), daemon=True).start()
+        self.refresh()
+
+    def keyframes_work(self, encoder, item):
+        try:
+            result = encoder.keyframes(item)
+        except Cancelled:
+            result = 'Cancelled.'
+        except Exception as exc:
+            result = f'{Path(item).name}: {exc}'
+        self.events.put(('keyframes', item, result))
+
+    def finish_keyframes(self, item, result):
+        self.encoder = None
+        if isinstance(result, str):
+            self.message.set(result)
+            return
+        folder, count = result
+        self.outputs[item] = folder
+        self.table.selection_set(item)
+        self.message.set(f"Saved {count} image{'' if count == 1 else 's'} in {folder.name}, next to your original.")
+
     # Videos
 
     def choose(self):
@@ -325,6 +371,7 @@ class App:
         self.cancel_button.state(['!disabled' if busy else 'disabled'])
         self.show_button.state(['!disabled' if chosen and chosen[0] in self.outputs else 'disabled'])
         self.compare_button.state(['!disabled' if chosen and chosen[0] in self.pairs else 'disabled'])
+        self.keyframes_button.state(['!disabled' if chosen and not busy else 'disabled'])
         self.sample_button.state(['disabled' if busy or not self.table.get_children() else '!disabled'])
         for control in (*self.sliders, *self.format_buttons, self.reset_button):
             control.state(['disabled' if busy else '!disabled'])
@@ -371,6 +418,8 @@ class App:
                 self.table.set(item, 'status', value)
             elif kind == 'sample':
                 self.finish_sample(item, value)
+            elif kind == 'keyframes':
+                self.finish_keyframes(item, value)
             elif kind == 'failed':
                 self.failed.add(item)
                 self.table.set(item, 'status', value)

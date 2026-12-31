@@ -122,6 +122,36 @@ class EncoderTest(unittest.TestCase):
                 encoder.convert(source, True)
             self.assertFalse(output.exists())
 
+    def test_keyframes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'clip.mkv'
+            make(source)
+            output, count = gui.Encoder().keyframes(source)
+            self.assertEqual(output, Path(folder) / 'clip-keyframes')
+            self.assertEqual(len(list(output.glob('*.jpg'))), count)
+            self.assertGreater(count, 0)
+            with self.assertRaisesRegex(RuntimeError, 'already exists'):
+                gui.Encoder().keyframes(source)
+
+    def test_cancel_keyframes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, partial = Path(folder) / 'clip.mkv', Path(folder) / 'clip-keyframes.partial'
+            make(source)
+            encoder, real = gui.Encoder(), gui.Encoder.run
+
+            def run(self, *command):
+                if '--dry-run' in command:
+                    return real(self, *command)
+                partial.mkdir()  # Cancelled while images were being saved.
+                (partial / '001.jpg').write_bytes(b'half')
+                raise gui.Cancelled
+            with mock.patch.object(gui.Encoder, 'run', run), self.assertRaises(gui.Cancelled):
+                encoder.keyframes(source)
+            self.assertEqual(list(Path(folder).iterdir()), [source])
+            partial.mkdir()  # Not from this run, so it is left alone.
+            with self.assertRaisesRegex(RuntimeError, 'unfinished run'):
+                gui.Encoder().keyframes(source)
+            self.assertTrue(partial.exists())
 
     def test_sample(self):
         for name, seconds, sound in [('long.mkv', 30, True), ('short.avi', 3, False)]:
@@ -382,6 +412,25 @@ class SliderTest(unittest.TestCase):
         app.sliders[0].set(10)
         self.assertEqual(app.waiting(), [item])
         self.assertTrue(app.start_button.instate(['!disabled']))
+
+    def test_keyframes_button(self):
+        app, item = self.app, str(self.clip.absolute())
+        self.assertTrue(app.keyframes_button.instate(['disabled']))
+        app.table.selection_set(item)
+        self.root.update()
+        with mock.patch('threading.Thread'):
+            app.keyframes_button.invoke()
+        self.assertTrue(app.keyframes_button.instate(['disabled']))
+        self.assertTrue(app.cancel_button.instate(['!disabled']))
+        app.events.put(('keyframes', item, (self.folder / 'clip-keyframes', 1)))
+        app.poll()
+        self.assertEqual(app.message.get(), 'Saved 1 image in clip-keyframes, next to your original.')
+        self.assertTrue(app.show_button.instate(['!disabled']))
+        self.assertTrue(app.start_button.instate(['!disabled']))  # The video can still be compressed.
+        with mock.patch('threading.Thread'):
+            app.keyframes_button.invoke()
+        app.finish_keyframes(item, 'clip.mp4: clip-keyframes already exists')
+        self.assertIn('already exists', app.message.get())
 
     def test_sample_message(self):
         app, item = self.app, str(self.clip.absolute())
