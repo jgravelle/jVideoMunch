@@ -30,7 +30,7 @@ Large videos are slow to move and can exceed upload limits. jVideoMunch makes a 
 
 - **Standalone utility:** use the [desktop app](#desktop-app) or shrink a video from the command line.
 - **Workflow add-on:** call it from a script, app, or batch job and read the JSON result.
-- **AI agents:** preprocess a video before sending it to a multimodal model.
+- **AI agents:** preprocess a video before sending it to a multimodal model, or [install it as a skill](#use-it-as-an-ai-skill).
 
 ### The agent workflow
 
@@ -101,6 +101,40 @@ Two sliders trade file size for quality, one for video and one for audio. They s
 By default, the app ends each video with a 2-second summary screen showing the space saved and a jVideoMunch credit. It joins the screen on without re-encoding your video. You can turn it off in Settings at any time, and it comes back on the next time you start the app. A jVideoMunch license remembers your choice. It is a one-time payment, and you choose the amount.
 
 The app only goes online to check a license key, when you activate it and about once a week after that. It sends the key and nothing about your videos. The command line never adds the summary screen or contacts the license server.
+
+## Use it as an AI skill
+
+This repository is also a ready-made skill. [SKILL.md](SKILL.md) tells an AI agent when to use jVideoMunch and how to run it. Finish the [setup](#setup) first, then clone the repository into your agent's skills folder.
+
+**Claude Code**
+
+```powershell
+git clone https://github.com/jgravelle/jVideoMunch "$HOME/.claude/skills/jvideomunch"
+```
+
+**Codex**
+
+```powershell
+git clone https://github.com/jgravelle/jVideoMunch "$HOME/.agents/skills/jvideomunch"
+```
+
+Keep the folder name `jvideomunch`, because it must match the name inside `SKILL.md`. To share the skill with one project only, clone it into that project's `.claude/skills` or `.agents/skills` folder instead.
+
+Start a new session and ask for it by name:
+
+> Use jVideoMunch to make demo.mp4 smaller, and tell me how much space it saved.
+
+In Claude Code, you can also type `/jvideomunch demo.mp4`.
+
+An agent may not pick the skill on its own, especially if you have many installed. To make it the usual choice, add this line to your `CLAUDE.md` or `AGENTS.md`:
+
+```text
+Use the jvideomunch skill whenever a video needs to be smaller.
+```
+
+To update the skill later, run `git pull` in its folder.
+
+Other tools that support the [Agent Skills](https://agentskills.io) format can use the same folder. The agent must be able to run commands on a computer with Python and FFmpeg, so a chat app that cannot reach your files or FFmpeg will not work. To change when the skill is used or which settings it prefers, edit `SKILL.md`.
 
 ## Use it from Python
 
